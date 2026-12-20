@@ -5,6 +5,12 @@
 
 **Progress:** Phase 0 ✅ · Phases 1–7 ✅ 2026-12-20 · Phase 8 ✅ live 2026-12-20
 
+> ### ⏰ Before an interview (do this 2–5 minutes ahead)
+> 1. **Wake the free servers.** Render's free plan sleeps after 15 minutes without visitors, and the first load then takes up to a minute. Open https://tasksync-api-t1i8.onrender.com/healthz (wait for `"status":"ok"`), then https://tasksync-scd4.onrender.com. Do the same for the other Render-hosted projects you might show.
+> 2. **Log in once** as `owner@tasksync.demo` (password in the README) and open a board, so nothing is slow while they watch.
+> 3. **Have the live demo ready:** a second browser or private window logged in as `member@tasksync.demo` on the same board, to show live updates.
+> 4. If you tried wrong passwords recently, an account may be locked for 15 minutes: use another demo account.
+
 ---
 
 ## 1. Overview
