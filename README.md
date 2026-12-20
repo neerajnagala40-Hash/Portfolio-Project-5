@@ -31,7 +31,7 @@ Open the same board as two different users (for example one in a private window)
 - **Activity log** per board.
 - **My urgent tasks:** your most urgent open cards across all boards, ranked on the server with a **min-heap** (top k in O(n log k)).
 - **Overdue reminders:** a background job on Node timers emails each assignee one digest, once per due date, and catches up after the free server sleeps.
-- **Accessible:** WCAG AA colour contrast checked by tests, a visible focus ring, native `<dialog>` modals, works from 360 px phones to wide screens.
+- **Fast and accessible:** Lighthouse 100 in all four categories on mobile and desktop. WCAG AA colour contrast checked by tests, a visible focus ring, native `<dialog>` modals, works from 360 px phones to wide screens.
 
 | Card details | Activity | My urgent tasks |
 |---|---|---|

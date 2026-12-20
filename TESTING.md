@@ -65,6 +65,11 @@ Tools: Node's built-in test runner (`node:test`) and `node:assert/strict`, plus 
 
 ---
 
+### Live site (2026-12-20)
+- **Lighthouse** (PageSpeed Insights, Lighthouse 13): home page and log-in page, mobile and desktop: **100 / 100 / 100 / 100** (Performance, Accessibility, Best Practices, SEO). The first run scored 96 on Best Practices: the session check's expected 401 was logged as a console error, and source maps were missing. Both fixed (INTERVIEW_GUIDE §10, #15).
+- **Health and wiring:** `/healthz` ok with the database up; the site's `/api` rewrite reaches the API; the built site connects live updates to the API's address; the API accepts Socket.io connections from the site and refuses other origins; 0 CSP violations on the public pages.
+- **Owner:** logged in with the demo accounts on the live site after seeding Atlas.
+
 ## 3. Manual checklist (owner, before pushing)
 
 Start MongoDB, then: `cd server && npm run seed && npm run dev`, and in another terminal `cd client && npm run dev`. Open http://localhost:5173.
