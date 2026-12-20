@@ -95,7 +95,7 @@ Start MongoDB, then: `cd server && npm run seed && npm run dev`, and in another 
 - [ ] Browser dev tools at 360 px: header fits, board lists scroll sideways, the card dialog fits.
 
 **After deploying (Render)**
-- [ ] Health: `https://tasksync-api.onrender.com/healthz` → `ok`.
+- [ ] Health: `https://tasksync-api-t1i8.onrender.com/healthz` → `ok`.
 - [ ] Log in on the live site, reload (the refresh cookie must survive: it goes through the /api rewrite).
 - [ ] Two devices on one board: live updates work (WebSocket to the API).
 - [ ] `/ops` asks for the password; the reminders section shows a last run.

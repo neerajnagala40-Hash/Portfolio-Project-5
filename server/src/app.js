@@ -37,6 +37,12 @@ export function createApp({ loginLimiter = createLoginLimiter(), ops } = {}) {
     res.status(db === 'up' ? 200 : 503).json({ status: db === 'up' ? 'ok' : 'degraded', database: db, uptimeSeconds: Math.round(process.uptime()) });
   });
 
+  // The API's own address opened in a browser: say what this is and where
+  // the app is, instead of a bare 404.
+  app.get('/', function apiHome(req, res) {
+    res.json({ name: 'TaskSync API', app: config.clientUrl, docs: '/api-docs', health: '/healthz' });
+  });
+
   app.use(createDocsRouter());
   app.use(createOpsRouter(ops ? { ops } : {}));
   const apiRouter = createApiRouter({ loginLimiter });

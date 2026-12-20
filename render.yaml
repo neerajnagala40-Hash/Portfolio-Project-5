@@ -2,10 +2,11 @@
 # sync: false are typed into the Render dashboard at deploy time; they are
 # never in this repo.
 #
-# If Render gives the API a different address than tasksync-api.onrender.com
-# (names are first come, first served), change it in three places below: the
-# /api rewrite, VITE_SOCKET_URL and the CSP's connect-src (client/csp.js
-# builds that string; a client test checks this file matches it).
+# Render adds a random suffix to the service names, so the live addresses are
+# tasksync-api-t1i8.onrender.com (API) and tasksync-scd4.onrender.com (site).
+# If they ever change, update: CLIENT_URL, the /api rewrite, VITE_SOCKET_URL
+# and the CSP's connect-src (client/csp.js builds that string; a client test
+# checks this file matches it).
 services:
   # The Express API + Socket.io.
   - type: web
@@ -35,7 +36,7 @@ services:
         generateValue: true
       # The React site: invite and reminder links point here, and CORS allows it
       - key: CLIENT_URL
-        value: https://tasksync.onrender.com
+        value: https://tasksync-scd4.onrender.com
       # Render puts 3 proxies in front of the app (Project 4 lesson)
       - key: TRUST_PROXY_HOPS
         value: "3"
@@ -71,11 +72,11 @@ services:
       - key: NODE_VERSION
         value: "24"
       - key: VITE_SOCKET_URL
-        value: https://tasksync-api.onrender.com
+        value: https://tasksync-api-t1i8.onrender.com
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://tasksync-api.onrender.com/api/*
+        destination: https://tasksync-api-t1i8.onrender.com/api/*
       # Client-side routing: every other path serves the app.
       - type: rewrite
         source: /*
@@ -83,7 +84,7 @@ services:
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tasksync-api.onrender.com wss://tasksync-api.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tasksync-api-t1i8.onrender.com wss://tasksync-api-t1i8.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff

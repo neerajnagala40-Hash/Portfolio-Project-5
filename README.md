@@ -4,7 +4,9 @@
 
 Create a workspace, invite your team as owners, members or viewers, and organise work on boards of lists and cards. When anyone creates, moves or comments on a card, everyone on the board sees it instantly, along with who else is viewing. Overdue cards email their assignees automatically.
 
-**Live demo:** *added after deployment (Render)* · **API docs (Swagger):** `/api-docs` on the API
+**Live demo:** https://tasksync-scd4.onrender.com · **API docs (Swagger):** https://tasksync-api-t1i8.onrender.com/api-docs
+
+> The free server sleeps after 15 minutes without visitors: the first request can take up to a minute while it wakes.
 
 ![The board: lists, cards with labels, priorities, due dates, checklists and assignees](docs/screenshots/board.jpg)
 
