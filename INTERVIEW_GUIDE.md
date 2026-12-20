@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phases 1–4 ✅ 2026-12-20 · Phases 5–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–5 ✅ 2026-12-20 · Phases 6–8 ⬜
 
 ---
 
@@ -63,6 +63,12 @@
 | Redux reset on logout and session expiry | The next person on the browser never sees the previous user's boards | — |
 | `?next=` checked by `safeNext()` | Stops open redirects (`//evil.com`) after login | Only same-site paths |
 | Colour pairs listed in the theme and tested for WCAG AA | Contrast is checked on every `npm test`, not by eye | New colours must be added to the list |
+| Moving cards with buttons and Alt + arrow keys, not drag-and-drop | Drag-and-drop libraries aren't course tools, and keyboard moves work for everyone, including screen-reader users (each move is announced) | Less "natural" for mouse users than dragging |
+| `useOptimistic` for card moves | The card jumps immediately; when the request settles React falls back to Redux, which holds the server's answer, so a failure rolls back by itself | The optimistic copy is only shown during the request |
+| Version number on every card/list, "keep the higher version" in the reducer | Socket events and HTTP answers can arrive in any order; an older copy never overwrites a newer one. Deleted ids are remembered so a late event can't bring a card back | One number per document to maintain on the server |
+| Card id in the URL (`?card=`) | A card can be linked to, and Back closes the dialog | — |
+| Shared pure files copied to the client (`positions.js`, `card-fields.js`) with a test that they're identical | Client and server compute positions and limits the same way, without a shared package | Copy step when they change; the test catches forgetting |
+| Attachments downloaded with Axios into a Blob | The access token lives in memory, so a plain link can't carry it | The whole file is held in memory briefly (max 5 MB) |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -86,6 +92,8 @@
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
 
+**Testing (Phase 5):** client 68 tests: board reducer (load, version ordering, rebalance, deleted cards never come back, list deletion, other boards' events ignored, comment counts counted once), shared files identical to the server's, due-date status, form change diff (nothing sent when nothing changed), checklist editor reducer. Browser walkthrough: add cards, Alt + → move (announced, focus follows the card), card dialog (details, assignee, due date, checklist, comment, upload), Escape closes, reload shows everything persisted, activity panel, no console errors.
+
 **Testing (Phase 4):** server +1 (the two-tabs refresh case, 91 total). Client: 54 `node:test` tests: every colour pair (WCAG AA), `safeNext` against open redirects, invite token parsing, avatar contrast, auth reducer (unknown → checking → authenticated, expiry message only for real sessions), store reset on logout, workspaces reducer (owner count, re-invite replaces, removed members, 404 forgets the cache), boards reducer and memoised selector. Browser check on the dev server: sign-up, workspace creation, invite to a demo address (link shown), opening the link as the wrong user (warning), switching to the invitee, sign-up with the email prefilled, accept, viewer sees no edit forms, reload keeps the session.
 
 **Testing (Phase 3):** +12 (90 total): file types by magic bytes (a renamed .exe refused), safe filenames (path traversal, quotes, control characters), Content-Disposition with UTF-8 names; integration: concurrent checklist edits both kept, checklist cap, comment paging and the counter under a burst of 10, comment rights per role, upload → GridFS → download with the detected type, disguised/oversized/missing files and viewer uploads refused with nothing stored, cascade deletes of comments and files, and the activity log's exact sentences in order.
@@ -107,6 +115,8 @@
 | 4 | Every workspace route that needed the workspace crashed | The access middleware built `{ workspace, …, [resource]: doc }`; for resource `workspace` the computed key overwrote the loaded workspace with `null` | Put the computed key first so the loaded workspace wins; a test covers each route |
 | 8 | Opening TaskSync in two tabs at once could log the user out everywhere | Cookies are shared between tabs: both tabs refreshed with the same cookie at the same moment, and the second looked like a stolen token, so its whole family was revoked | Client: refreshes serialised across tabs with the Web Locks API. Server: a used token presented again within 10 s gets a new token in the same family. A test runs two "tabs" refreshing at once |
 | 9 | Invited newcomers who went through "Log in as …" got an empty sign-up form | The login page's "Create an account" link kept `next` but dropped the invited `email` | Both auth pages pass `email` along with `next`; found in the browser walkthrough |
+| 10 | After saving a card, the Priority box jumped back to its old value (the save had worked) | React 19 resets a form after its action finishes; a `<select>` resets to the value it had when it first appeared | The form gets a new `key` (the saved card's version) after each save, so it is re-created from the saved card |
+| 11 | The board's live-event reducer received the whole Redux action instead of the event | I passed a helper with the signature `(state, event)` straight in as a case reducer, which receives `(state, action)` | Wrapped it: `applyBoardEvent(state, action.payload)`; caught by the unit tests |
 | 7 | Checklist and attachment tests sent `undefined` ids | The JSON plugin that turns `_id` into `id` was only on the card schema; Mongoose plugins don't apply to embedded schemas | Added the plugin to the checklist-item and attachment schemas; the API now says `id` everywhere |
 | 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
@@ -233,5 +243,20 @@ Redux holds server data and anything several pages share, with devtools and test
 
 **Q40. How did you make sure the colours are accessible?** · *Complexity: 2/5*
 Every text/background pair the UI uses is listed next to the theme, and a test computes its WCAG contrast ratio (4.5:1 text, 3:1 borders and focus rings). Label colours are names mapped to tested pairs, so users can't pick unreadable combinations.
+
+**Q41. How does a card move work, from key press to database?** · *Complexity: 4/5*
+Alt + → on a focused card computes the target list and index. `useOptimistic` shows the card there immediately (inside a transition), and `POST /cards/:id/move {listId, index}` runs. The server works out a fractional position between the neighbours (rebalancing if the gap is too small), saves it with `version + 1`, and announces it. The response goes into Redux; when the transition ends, the optimistic copy disappears and the real state shows. On failure the toast explains and the card is back where it was.
+
+**Q42. Two updates for the same card arrive out of order. What happens?** · *Complexity: 4/5*
+Every card has a `version` that the server increments on each write. The reducer keeps whichever copy has the higher version, so the older event is ignored. Deleted ids go in a "deleted" set, so a late update can't resurrect a card.
+
+**Q43. Why `useReducer` for the checklist editor?** · *Complexity: 2/5*
+Several related pieces of state (draft, which item is being edited, its text, hide-done) change together on named events. A reducer makes those transitions explicit and testable without the DOM.
+
+**Q44. How do you avoid re-rendering hundreds of cards?** · *Complexity: 3/5*
+`CardTile` and `ListColumn` are `React.memo`; their callbacks come from `useCallback`, and filtering/grouping is `useMemo`. Entity adapters keep unchanged cards as the same objects, so only the changed tile re-renders.
+
+**Q45. Why isn't the card dialog in the main bundle?** · *Complexity: 2/5*
+It's `React.lazy`: the board appears first and the dialog's code loads the first time a card is opened.
 
 *(More questions are added as each phase is built.)*

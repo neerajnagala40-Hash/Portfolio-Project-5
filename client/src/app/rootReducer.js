@@ -5,11 +5,17 @@ import { combineReducers } from '@reduxjs/toolkit';
 import authReducer, { logout, logoutEverywhere, sessionExpired } from '../features/auth/authSlice.js';
 import workspacesReducer from '../features/workspaces/workspacesSlice.js';
 import boardsReducer from '../features/boards/boardsSlice.js';
+import boardReducer from '../features/boards/boardSlice.js';
+import commentsReducer from '../features/cards/commentsSlice.js';
+import activityReducer from '../features/activity/activitySlice.js';
 
 const reducers = {
   auth: authReducer,
   workspaces: workspacesReducer,
-  boards: boardsReducer
+  boards: boardsReducer,
+  board: boardReducer,
+  comments: commentsReducer,
+  activity: activityReducer
 };
 
 const RESET_ON = new Set([logout.fulfilled.type, logoutEverywhere.fulfilled.type, sessionExpired.type]);

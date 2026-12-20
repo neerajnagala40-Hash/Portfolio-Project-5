@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import Button from './Button.jsx';
 
 const Native = styled.dialog`
-  width: min(640px, calc(100vw - 24px));
+  width: min(${function width(p) { return p.$wide ? '880px' : '640px'; }}, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
   padding: 0;
   border: none;
@@ -30,7 +30,7 @@ const Body = styled.div`
 // closes it on Escape, makes the page behind inert and returns focus to the
 // element that opened it. Doing that by hand is where most custom modals
 // fail keyboard users.
-export default function Dialog({ open, title, onClose, children, labelledBy }) {
+export default function Dialog({ open, title, onClose, children, labelledBy, wide = false }) {
   const ref = useRef(null);
 
   useEffect(function syncOpen() {
@@ -59,7 +59,7 @@ export default function Dialog({ open, title, onClose, children, labelledBy }) {
 
   const headingId = labelledBy || 'dialog-title';
   return (
-    <Native ref={ref} aria-labelledby={headingId} onClick={handleBackdropClick}>
+    <Native ref={ref} $wide={wide} aria-labelledby={headingId} onClick={handleBackdropClick}>
       {open && (
         <>
           <Header>
