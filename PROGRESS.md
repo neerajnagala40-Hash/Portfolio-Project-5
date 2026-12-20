@@ -1,6 +1,6 @@
 # TaskSync: Progress
 
-**Current status:** Phases 1–7 ✅ and the build part of Phase 8 ✅ (2026-12-20). **Next:** the owner reviews and tests locally (TESTING.md §3); then create the public repo `Portfolio-Project-5`, push, deploy both services on Render with Atlas, run the live checks, create `v1-live`.
+**Current status:** ✅ **Live** (2026-12-20). Site: https://tasksync-scd4.onrender.com · API: https://tasksync-api-t1i8.onrender.com · Repo: https://github.com/neerajnagala40-Hash/Portfolio-Project-5 · checkpoint branch `v1-live`.
 
 ---
 
@@ -16,7 +16,7 @@
 | 5 | Board UI: lists and cards, move buttons, card dialog, optimistic updates | ✅ 68 client tests | 2026-12-20 |
 | 6 | Real time: socket rooms, presence, live comments, Redux socket middleware | ✅ 100 server + 72 client tests | 2026-12-20 |
 | 7 | Urgent tasks (heap), overdue-email job, `/ops`, seed, Postman | ✅ 115 server tests | 2026-12-20 |
-| 8 | Quality pass, README, deploy both apps, live checks, `v1-live` | 🟡 build part done (README, TESTING.md, render.yaml, CSP and width checks, fresh-clone rehearsal); deploy waits for the owner's review | 2026-12-20 |
+| 8 | Quality pass, README, deploy both apps, live checks, `v1-live` | ✅ live; Lighthouse 100×4 on mobile and desktop; owner checked live updates and lockout | 2026-12-20 |
 
 ---
 
@@ -24,10 +24,13 @@
 None right now. (The 4 planning questions were answered on 2026-12-20; see the decisions table.)
 
 ## Waiting for the owner
-- **Review and test** locally: TESTING.md §3 is the checklist (seed first: `cd server && npm run seed`). Nothing is pushed yet: all phases are committed on local `main`.
-- **Deploy (after review):** create the GitHub repo `Portfolio-Project-5` and push; on Render, New → Blueprint from the repo (`render.yaml` creates `tasksync-api` and `tasksync`); type the `sync: false` values (Atlas `MONGODB_URI` with database `tasksync`, Brevo SMTP user/password, `MAIL_FROM`, optional `OPS_USER`/`OPS_PASSWORD`); if Render assigns different URLs, update the three places named at the top of `render.yaml`; seed Atlas with `npm run seed -- --remote` (asks you to type the database name); then the live checks in TESTING.md §3 and `v1-live`.
-- **Check on the live site** (Project 4 lesson: test the deployed configuration): the refresh cookie through the /api rewrite, WebSockets to the API, and whether `TRUST_PROXY_HOPS=3` gives the login limiter the real client IP (requests now arrive via the static site's rewrite).
-- **Project 4:** the docs fix is committed locally in `../Portfolio Project 4` (`c1e9059`, 1 commit ahead of GitHub), **not pushed**, as the owner chose. Push it whenever you like with `git push` in that folder.
+- **Project 4:** the docs fix is committed locally in `../Portfolio Project 4` (`c1e9059`), **not pushed**, as the owner chose. Push it whenever you like with `git push` in that folder.
+- **Optional:** the per-IP part of the login limiter wasn't tested separately on Render (the per-account lockout was). If it ever matters, compare the IP in the API's request logs with your own.
+
+## Deployment notes
+- Render added random suffixes: API `tasksync-api-t1i8`, site `tasksync-scd4`. Changing render.yaml values does **not** overwrite settings that already exist on a service (CLIENT_URL had to be changed by hand in the dashboard).
+- Atlas: database `tasksync` on the Project 4 cluster, its own user `tasksync-app` (readWrite on `tasksync` only). Demo data loaded with `npm run seed -- --remote`.
+- The free plan sleeps after 15 minutes: the first visit can take up to a minute; reminders catch up on the first run after waking.
 
 ## Decisions made (and who decided)
 
