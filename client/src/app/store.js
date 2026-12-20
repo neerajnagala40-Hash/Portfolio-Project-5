@@ -3,6 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { createRootReducer } from './rootReducer.js';
 import { connectHttp } from '../api/http.js';
 import { sessionRefreshed, sessionExpired } from '../features/auth/authSlice.js';
+import { rememberSession } from '../lib/session-hint.js';
 
 export function createStore({ middleware = [], preloadedState } = {}) {
   const store = configureStore({
@@ -13,7 +14,7 @@ export function createStore({ middleware = [], preloadedState } = {}) {
   connectHttp({
     getState: store.getState,
     onRefreshed: function refreshed(session) { store.dispatch(sessionRefreshed(session)); },
-    onSessionExpired: function expired() { store.dispatch(sessionExpired()); }
+    onSessionExpired: function expired() { rememberSession(false); store.dispatch(sessionExpired()); }
   });
   return store;
 }

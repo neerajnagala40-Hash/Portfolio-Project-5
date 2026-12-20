@@ -137,6 +137,7 @@
 | 12 | `?limit=3` on the urgent endpoint was ignored | The shared `validData()` helper only reads validated *body* fields by default | Pass `['query']` for query parameters; the integration test caught it |
 | 13 | A card due tomorrow morning showed "Due today" | "Today" was computed as "less than 24 hours away" | Compare calendar dates in the user's time zone |
 | 14 | At 360 px the header pushed the account button off-screen, and "My urgent tasks" was simply hidden on phones | The header had fixed gaps and three text labels; hiding the link was a shortcut that left phone users with no way to the page | Short labels below 480 px ("Urgent", logo icon only, no first name). Found by measuring every page in 360 px iframes, since Chrome won't shrink its window that far |
+| 15 | Lighthouse Best Practices 96 on the live site: "errors logged to the console" | On every page load the app called `/api/auth/refresh` to restore a session; for a visitor who never logged in, the expected 401 is still logged by the browser as a red error | A yes/no flag in localStorage ("this browser has a session"; no token, no user data) set on login and cleared on logout/expiry; without it, no refresh request is made. Also shipped source maps (the code is public anyway). Only visible on the deployed site, in a real Lighthouse run |
 | 7 | Checklist and attachment tests sent `undefined` ids | The JSON plugin that turns `_id` into `id` was only on the card schema; Mongoose plugins don't apply to embedded schemas | Added the plugin to the checklist-item and attachment schemas; the API now says `id` everywhere |
 | 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
@@ -314,5 +315,8 @@ express-basic-auth with a custom authorizer using `safeCompare` (constant time) 
 
 **Q57. How do you keep the Postman collection honest?** · *Complexity: 3/5*
 It's built by a script, not edited by hand. A unit test turns each request into `METHOD /path/{param}` and checks it exists in the OpenAPI spec, which another test checks against Express's real routes. A third test fails if the committed JSON is out of date.
+
+**Q58. Why keep a "has session" flag in localStorage when you said tokens must never go there?** · *Complexity: 3/5*
+The flag is not a credential: it's `'1'` or nothing. Stealing it gives an attacker nothing, because the refresh token is still in an httpOnly cookie and the access token in memory. It only stops first-time visitors from making a refresh request that is certain to fail (and log an error). If storage is blocked, the app falls back to trying the refresh.
 
 *(More questions are added as each phase is built.)*

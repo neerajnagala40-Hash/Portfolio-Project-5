@@ -25,6 +25,8 @@ export default defineConfig(function config({ mode }) {
         'Referrer-Policy': 'strict-origin-when-cross-origin'
       }
     },
-    build: { sourcemap: false }
+    // Source maps make errors on the live site readable. The code is public
+    // on GitHub anyway, so they reveal nothing new (Lighthouse asks for them).
+    build: { sourcemap: true }
   };
 });

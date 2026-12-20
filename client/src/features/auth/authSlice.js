@@ -4,11 +4,17 @@
 // the httpOnly refresh cookie.
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { http, refreshSession, describeError } from '../../api/http.js';
+import { mayHaveSession, rememberSession } from '../../lib/session-hint.js';
 
 export const restoreSession = createAsyncThunk('auth/restoreSession', async function restore(_, { rejectWithValue }) {
+  // Never logged in on this browser: no request, no 401 in the console.
+  if (!mayHaveSession()) return rejectWithValue({ status: 401, code: 'NO_SESSION', message: 'Not logged in' });
   try {
-    return await refreshSession();
+    const session = await refreshSession();
+    rememberSession(true);
+    return session;
   } catch (error) {
+    rememberSession(false);
     return rejectWithValue(describeError(error));
   }
 });
@@ -16,6 +22,7 @@ export const restoreSession = createAsyncThunk('auth/restoreSession', async func
 export const login = createAsyncThunk('auth/login', async function postLogin(credentials, { rejectWithValue }) {
   try {
     const response = await http.post('/auth/login', credentials);
+    rememberSession(true);
     return response.data;
   } catch (error) {
     return rejectWithValue(describeError(error));
@@ -25,6 +32,7 @@ export const login = createAsyncThunk('auth/login', async function postLogin(cre
 export const register = createAsyncThunk('auth/register', async function postRegister(fields, { rejectWithValue }) {
   try {
     const response = await http.post('/auth/register', fields);
+    rememberSession(true);
     return response.data;
   } catch (error) {
     return rejectWithValue(describeError(error));
@@ -34,6 +42,7 @@ export const register = createAsyncThunk('auth/register', async function postReg
 // Logging out always clears the local session, even if the request fails
 // (offline): the user asked to be logged out of this browser.
 export const logout = createAsyncThunk('auth/logout', async function postLogout() {
+  rememberSession(false);
   try {
     await http.post('/auth/logout');
   } catch {
@@ -44,6 +53,7 @@ export const logout = createAsyncThunk('auth/logout', async function postLogout(
 export const logoutEverywhere = createAsyncThunk('auth/logoutEverywhere', async function postLogoutAll(_, { rejectWithValue }) {
   try {
     await http.post('/auth/logout-all');
+    rememberSession(false);
   } catch (error) {
     return rejectWithValue(describeError(error));
   }
