@@ -1,6 +1,6 @@
 # TaskSync: Progress
 
-**Current status:** Phase 3 ✅ (2026-12-20). **Next:** Phase 4 (client foundation).
+**Current status:** Phase 4 ✅ (2026-12-20). **Next:** Phase 5 (board UI).
 
 ---
 
@@ -12,7 +12,7 @@
 | 1 | Server setup, config, errors, logging, auth (JWT access + refresh), workspaces, roles, invites | ✅ 52 tests | 2026-12-20 |
 | 2 | Boards / lists / cards API, fractional positions, validation, Swagger | ✅ 78 tests | 2026-12-20 |
 | 3 | Card details: checklist, comments, labels, assignees, attachments (GridFS), activity log | ✅ 90 tests | 2026-12-20 |
-| 4 | Client foundation: Vite, router, auth, Redux, Axios, theme, workspace pages | ⬜ | |
+| 4 | Client foundation: Vite, router, auth, Redux, Axios, theme, workspace pages | ✅ 91 server + 54 client tests | 2026-12-20 |
 | 5 | Board UI: lists and cards, move buttons, card dialog, optimistic updates | ⬜ | |
 | 6 | Real time: socket rooms, presence, live comments, Redux socket middleware | ⬜ | |
 | 7 | Urgent tasks (heap), overdue-email job, `/ops`, seed, Postman | ⬜ | |
@@ -47,6 +47,9 @@ None right now. (The 4 planning questions were answered on 2026-12-20; see the d
 | Card fields in Phase 2 | Assignees, labels, due date, priority and done went into Phase 2's card PATCH (the brief lists them in Phase 3); Phase 3 keeps checklist, comments, attachments, activity | Claude, 2026-12-20 |
 | Assignees | Owners and members only (a viewer couldn't update the card) | Claude, 2026-12-20 |
 | Limits | 50 lists per board, 500 cards per list, 8 labels, 10 assignees, 50 checklist items, 10 attachments of 5 MB | Claude, 2026-12-20 |
+| Multi-tab refresh | Server: 10 s reuse grace; client: Web Locks around refresh | Claude, 2026-12-20 |
+| Client UI services | Context for the screen-reader announcer and toasts; native `<dialog>` for modals and confirmations (no window.confirm) | Claude, 2026-12-20 |
+| Client CSP | Defined once in `client/csp.js`; served by `vite preview` locally, copied into render.yaml | Claude, 2026-12-20 |
 | Unknown `/api` routes | 401 before 404 for callers without a token (authenticate runs first); 404 with a token | Claude, 2026-12-20 |
 
 ---

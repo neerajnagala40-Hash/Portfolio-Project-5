@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phases 1–3 ✅ 2026-12-20 · Phases 4–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–4 ✅ 2026-12-20 · Phases 5–8 ⬜
 
 ---
 
@@ -54,6 +54,15 @@
 | `commentCount` counter with `$inc` | The board shows counts without counting comments per card; `$inc` is atomic under bursts | Must be kept in step on create and delete (tested) |
 | Authors edit only their own comments; owners may delete any | Editing someone else's words is worse than deleting them | — |
 | Activity rows written by an event listener | Controllers stay about their resource; one change → one log line, built when it happened (titles may change later) | Written just after the response (eventually consistent by milliseconds) |
+| 10-second reuse grace for refresh tokens + Web Locks on the client | Cookies are shared between tabs: two tabs refreshing at once would look like theft and log the user out everywhere. Web Locks serialise refreshes across tabs; the grace window is the server-side backstop | A thief who replays a token within 10 s of the user isn't caught by reuse detection (still needs the httpOnly cookie) |
+| One Axios instance with interceptors | Token, CSRF header and socket id added in one place; an expired token is refreshed once (shared promise) and the request retried | The store is injected (`connectHttp`) to avoid a circular import |
+| React 19 `useActionState` + `useFormStatus` for every form | Pending state and errors without hand-written `loading` flags; the submit button reads the form's status itself | Uncontrolled inputs: values come from `FormData`, and errors keep what the user typed via `defaultValue` |
+| Every page `React.lazy` | The first load only downloads the shell and the page visited | A short spinner the first time a page is opened |
+| Context API for the screen-reader announcer and toasts | Any component can announce "card moved" or show "invite sent" without prop drilling; Redux holds data, Context holds UI services | — |
+| Native `<dialog>` for modals and confirmations | The browser traps focus, handles Escape and returns focus; no window.confirm | — |
+| Redux reset on logout and session expiry | The next person on the browser never sees the previous user's boards | — |
+| `?next=` checked by `safeNext()` | Stops open redirects (`//evil.com`) after login | Only same-site paths |
+| Colour pairs listed in the theme and tested for WCAG AA | Contrast is checked on every `npm test`, not by eye | New colours must be added to the list |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -77,6 +86,8 @@
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
 
+**Testing (Phase 4):** server +1 (the two-tabs refresh case, 91 total). Client: 54 `node:test` tests: every colour pair (WCAG AA), `safeNext` against open redirects, invite token parsing, avatar contrast, auth reducer (unknown → checking → authenticated, expiry message only for real sessions), store reset on logout, workspaces reducer (owner count, re-invite replaces, removed members, 404 forgets the cache), boards reducer and memoised selector. Browser check on the dev server: sign-up, workspace creation, invite to a demo address (link shown), opening the link as the wrong user (warning), switching to the invitee, sign-up with the email prefilled, accept, viewer sees no edit forms, reload keeps the session.
+
 **Testing (Phase 3):** +12 (90 total): file types by magic bytes (a renamed .exe refused), safe filenames (path traversal, quotes, control characters), Content-Disposition with UTF-8 names; integration: concurrent checklist edits both kept, checklist cap, comment paging and the counter under a burst of 10, comment rights per role, upload → GridFS → download with the detected type, disguised/oversized/missing files and viewer uploads refused with nothing stored, cascade deletes of comments and files, and the activity log's exact sentences in order.
 
 **Testing (Phase 2):** +26 tests (78 total): positions (midpoint, ends, clamping, precision exhaustion after ~30 moves, ties, rebalance), activity sentences, and integration: board creation with default lists, the one-response board payload, **every write route refused for viewers (403) and nothing changed**, strangers get 404, every card field saved and validated (including ignored extra fields), reorder with one write, moving across lists, a real rebalance, moving to another board's list refused, list CRUD with cascade, removed members unassigned, workspace deletion cascade, Swagger covers exactly the real routes.
@@ -94,6 +105,8 @@
 | 2 | Planning: the refresh cookie would be a third-party cookie (the React site and the API are different `onrender.com` sites; `onrender.com` is a public suffix), which Safari blocks | Browsers treat cookies on another site's requests as third-party | The client calls `/api` on its own address: Vite's dev proxy locally, a Render static-site rewrite live. The cookie becomes first-party and can be `SameSite=Strict`. The socket connects directly with the token, since rewrites don't carry WebSockets |
 | 3 | Every invite returned 500 "Cannot read properties of null" | Mongoose 9 ignores the old `new: true` option of `findOneAndUpdate`, so an upsert returned the document *before* the write (null for a new invite) | `returnDocument: 'after'` (the MongoDB driver's own option) in every call |
 | 4 | Every workspace route that needed the workspace crashed | The access middleware built `{ workspace, …, [resource]: doc }`; for resource `workspace` the computed key overwrote the loaded workspace with `null` | Put the computed key first so the loaded workspace wins; a test covers each route |
+| 8 | Opening TaskSync in two tabs at once could log the user out everywhere | Cookies are shared between tabs: both tabs refreshed with the same cookie at the same moment, and the second looked like a stolen token, so its whole family was revoked | Client: refreshes serialised across tabs with the Web Locks API. Server: a used token presented again within 10 s gets a new token in the same family. A test runs two "tabs" refreshing at once |
+| 9 | Invited newcomers who went through "Log in as …" got an empty sign-up form | The login page's "Create an account" link kept `next` but dropped the invited `email` | Both auth pages pass `email` along with `next`; found in the browser walkthrough |
 | 7 | Checklist and attachment tests sent `undefined` ids | The JSON plugin that turns `_id` into `id` was only on the card schema; Mongoose plugins don't apply to embedded schemas | Added the plugin to the checklist-item and attachment schemas; the API now says `id` everywhere |
 | 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
@@ -199,5 +212,26 @@ The board page shows every card's count; counting per card would be one query pe
 
 **Q33. Why can owners delete any comment but not edit it?** · *Complexity: 2/5*
 Moderation needs removal; editing would put words in someone else's mouth, and the author couldn't tell.
+
+**Q34. How does the client refresh an expired access token?** · *Complexity: 4/5*
+An Axios response interceptor sees 401 with code `TOKEN_EXPIRED`, calls `refreshSession()` (a shared promise, so ten failing requests trigger one refresh, wrapped in a Web Lock so other tabs wait), dispatches the new session to Redux and retries the original request once. If the refresh fails, it dispatches `sessionExpired`, which resets the store and shows "your session ended".
+
+**Q35. Why does the app call `/api` on its own address instead of the API's?** · *Complexity: 4/5*
+The React site and the API are on different `onrender.com` subdomains, which browsers treat as different sites (it's a public suffix). The refresh cookie would be third-party, and Safari blocks those. Vite's proxy (dev) and a Render rewrite (live) make `/api` same-origin, so the cookie is first-party and can be `SameSite=Strict`.
+
+**Q36. What do `useActionState` and `useFormStatus` give you?** · *Complexity: 2/5*
+`useActionState(action, initial)` runs an async function as the form's action, keeps whatever it returns (errors, typed values) and tracks pending. `useFormStatus` lets a child button know its form is submitting, so `SubmitButton` disables itself without props.
+
+**Q37. Why lazy-load every page?** · *Complexity: 2/5*
+Code splitting: the first visit downloads the shell and one page. The board page, the largest, is only fetched by people who open a board.
+
+**Q38. Redux and Context are both used. How do you decide?** · *Complexity: 3/5*
+Redux holds server data and anything several pages share, with devtools and testable reducers. Context holds UI services that are functions, not data: the screen-reader announcer and toasts. Putting them in Redux would mean non-serialisable values in the store.
+
+**Q39. What stops `?next=https://evil.com` after login?** · *Complexity: 2/5*
+`safeNext()` only accepts paths starting with a single `/` (not `//` or `/\`), without control characters; anything else goes to `/workspaces`. Unit-tested with the usual tricks.
+
+**Q40. How did you make sure the colours are accessible?** · *Complexity: 2/5*
+Every text/background pair the UI uses is listed next to the theme, and a test computes its WCAG contrast ratio (4.5:1 text, 3:1 borders and focus rings). Label colours are names mapped to tested pairs, so users can't pick unreadable combinations.
 
 *(More questions are added as each phase is built.)*

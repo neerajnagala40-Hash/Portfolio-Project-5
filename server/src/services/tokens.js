@@ -53,27 +53,35 @@ export async function issueRefreshToken(userId, family = crypto.randomUUID()) {
   return { token, expiresAt };
 }
 
+// A used token presented again within this window is two tabs refreshing at
+// the same moment (cookies are shared between tabs), not theft: it gets a
+// new token in the same family instead of revoking everything. Outside the
+// window, reuse means a copy is in someone else's hands.
+export const REUSE_GRACE_MS = 10_000;
+
 // Exchanges a refresh token for a new one. Returns { userId, token, expiresAt },
 // or null if the token is unknown, expired or revoked.
-export async function rotateRefreshToken(token) {
+export async function rotateRefreshToken(token, now = new Date()) {
   if (!token) return null;
-  const now = new Date();
-  // Marking it used in the same atomic step as finding it: two requests with
-  // the same token (two tabs refreshing at once) can't both succeed.
+  const tokenHash = hashToken(token);
+  // Marking it used in the same atomic step as finding it: of two requests
+  // with the same token, exactly one sees it unused.
   const row = await RefreshToken.findOneAndUpdate(
-    { tokenHash: hashToken(token), usedAt: null, revokedAt: null, expiresAt: { $gt: now } },
+    { tokenHash, usedAt: null, revokedAt: null, expiresAt: { $gt: now } },
     { $set: { usedAt: now } },
     { returnDocument: 'after' }
   );
-  if (!row) {
-    // Reuse detection: a token that exists but was already used means a copy
-    // is in someone else's hands. Revoke its whole family.
-    const reused = await RefreshToken.findOne({ tokenHash: hashToken(token), usedAt: { $ne: null } });
-    if (reused) await revokeFamily(reused.family);
-    return null;
+  if (row) return { userId: String(row.user), ...(await issueRefreshToken(row.user, row.family)) };
+
+  const used = await RefreshToken.findOne({ tokenHash });
+  if (!used || used.revokedAt || used.expiresAt <= now) return null;
+  if (used.usedAt && now - used.usedAt <= REUSE_GRACE_MS) {
+    return { userId: String(used.user), ...(await issueRefreshToken(used.user, used.family)) };
   }
-  const next = await issueRefreshToken(row.user, row.family);
-  return { userId: String(row.user), ...next };
+  // Reuse detection: revoke the whole family (the user and the thief must
+  // both log in again; the server can't tell which one is which).
+  await revokeFamily(used.family);
+  return null;
 }
 
 export async function revokeFamily(family) {

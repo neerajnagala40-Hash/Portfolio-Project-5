@@ -81,6 +81,8 @@ describe('auth API', function suite() {
     const stolen = person.client.cookies.get('tasksync_refresh');
     const first = await person.client.post('/api/auth/refresh', { headers: CLIENT_HEADERS });
     assert.equal(first.status, 200);
+    // The thief comes back after the 10-second grace window for concurrent tabs.
+    await RefreshToken.updateMany({ usedAt: { $ne: null } }, { $set: { usedAt: new Date(Date.now() - 60_000) } });
 
     const thief = createClient(server.baseUrl);
     thief.cookies.set('tasksync_refresh', stolen);
@@ -94,13 +96,19 @@ describe('auth API', function suite() {
     assert.equal(await RefreshToken.countDocuments({ revokedAt: null }), 0);
   });
 
-  it('lets only one of two simultaneous refreshes with the same token win', async function race() {
+  it('treats two tabs refreshing with the same cookie at once as normal, not theft', async function race() {
     const person = await signUp(server.baseUrl);
+    const cookie = person.client.cookies.get('tasksync_refresh');
+    const tabB = createClient(server.baseUrl);
+    tabB.cookies.set('tasksync_refresh', cookie);
     const results = await Promise.all([
       person.client.post('/api/auth/refresh', { headers: CLIENT_HEADERS }),
-      person.client.post('/api/auth/refresh', { headers: CLIENT_HEADERS })
+      tabB.post('/api/auth/refresh', { headers: CLIENT_HEADERS })
     ]);
-    assert.deepEqual(results.map(function status(r) { return r.status; }).sort(), [200, 401]);
+    assert.deepEqual(results.map(function status(r) { return r.status; }), [200, 200]);
+    // Both sessions keep working, and nothing was revoked.
+    assert.equal((await tabB.post('/api/auth/refresh', { headers: CLIENT_HEADERS })).status, 200);
+    assert.equal(await RefreshToken.countDocuments({ revokedAt: { $ne: null } }), 0);
   });
 
   it('logs out: the refresh cookie stops working', async function logout() {

@@ -38,7 +38,16 @@ npm run dev        # API on http://localhost:4000 (no .env needed for developmen
 npm test           # all tests (uses the local tasksync-test database)
 ```
 
-Settings are documented in `server/.env.example`. *(Client instructions added in Phase 4.)*
+In a second terminal:
+
+```bash
+cd client
+npm install
+npm run dev        # http://localhost:5173 (proxies /api and /socket.io to the API)
+npm test           # client tests (reducers, helpers, colour contrast)
+```
+
+Settings are documented in `server/.env.example` and `client/.env.example`.
 
 ## Author
 Neeraj Nagala (portfolio project 5).
