@@ -6,6 +6,7 @@ import logger from './config/logger.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/email.js';
+import { registerListeners } from './services/listeners.js';
 
 async function start() {
   try {
@@ -15,6 +16,7 @@ async function start() {
     process.exit(1);
   }
 
+  registerListeners();
   const app = createApp();
   const server = http.createServer(app);
   // Not awaited: a slow SMTP server must not delay start-up; the result is logged.

@@ -24,6 +24,11 @@ const attachmentSchema = new mongoose.Schema({
   uploadedAt: { type: Date, default: Date.now }
 });
 
+// Plugins apply to one schema only: without these, embedded items would come
+// out as `_id` while everything else in the API says `id`.
+checklistItemSchema.plugin(toJsonPlugin);
+attachmentSchema.plugin(toJsonPlugin);
+
 const labelSchema = new mongoose.Schema({
   name: { type: String, trim: true, maxlength: LIMITS.labelName, default: '' },
   color: { type: String, enum: LABEL_COLORS, required: true }

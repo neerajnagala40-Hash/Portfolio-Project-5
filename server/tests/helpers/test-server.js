@@ -6,9 +6,11 @@ import mongoose from 'mongoose';
 import { connectDatabase, disconnectDatabase } from '../../src/config/database.js';
 import { createApp } from '../../src/app.js';
 import { registerModels } from '../../src/models/index.js';
+import { registerListeners } from '../../src/services/listeners.js';
 
 export async function startTestServer(options = {}) {
   registerModels();
+  registerListeners();
   if (mongoose.connection.readyState !== 1) await connectDatabase();
   // Unique indexes must exist before tests rely on them; autoIndex builds
   // them in the background otherwise.

@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phases 1–2 ✅ 2026-12-20 · Phases 3–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–3 ✅ 2026-12-20 · Phases 4–8 ⬜
 
 ---
 
@@ -46,6 +46,14 @@
 | "Write, then announce" via EventEmitter | Controllers emit after the database write succeeds; the activity log and sockets listen. Nobody hears about a change that didn't happen | The activity row is written just after the response, so a crash in between loses one log line |
 | Assignees must be owners or members | A viewer can't update a card they're responsible for | Owners must promote someone before assigning them |
 | Hand-written OpenAPI + a test that compares it with Express's routes | swagger-jsdoc isn't a course tool; the test fails the build if a route is undocumented or a documented route is gone | The spec is long; builder helpers keep each route to one entry |
+| Attachments in GridFS via Multer memory storage | Render's disk is wiped on restart; GridFS keeps files with the data, in 255 kB chunks | Files count against the free Atlas 512 MB; limits of 5 MB × 10 per card |
+| File type from magic bytes, allow-list only | The name and the browser's Content-Type are chosen by the uploader; the first bytes aren't | Only PDF/PNG/JPEG/text; adding a type means adding a signature |
+| Downloads always `Content-Disposition: attachment` with the detected type | An uploaded HTML/SVG can never render as a page on the API's origin | Images can't be previewed inline from the API URL (the client builds a preview from the downloaded blob) |
+| Permission check before Multer | A viewer's 5 MB upload is refused before it's read into memory | — |
+| Checklist and attachment changes as single atomic updates (`$push`, positional `$set`, `$pull`) | Two people changing different items at once don't overwrite each other (load-modify-save would) | Limits checked in the filter (`checklist.49` must not exist) instead of in JS |
+| `commentCount` counter with `$inc` | The board shows counts without counting comments per card; `$inc` is atomic under bursts | Must be kept in step on create and delete (tested) |
+| Authors edit only their own comments; owners may delete any | Editing someone else's words is worse than deleting them | — |
+| Activity rows written by an event listener | Controllers stay about their resource; one change → one log line, built when it happened (titles may change later) | Written just after the response (eventually consistent by milliseconds) |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -69,6 +77,8 @@
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
 
+**Testing (Phase 3):** +12 (90 total): file types by magic bytes (a renamed .exe refused), safe filenames (path traversal, quotes, control characters), Content-Disposition with UTF-8 names; integration: concurrent checklist edits both kept, checklist cap, comment paging and the counter under a burst of 10, comment rights per role, upload → GridFS → download with the detected type, disguised/oversized/missing files and viewer uploads refused with nothing stored, cascade deletes of comments and files, and the activity log's exact sentences in order.
+
 **Testing (Phase 2):** +26 tests (78 total): positions (midpoint, ends, clamping, precision exhaustion after ~30 moves, ties, rebalance), activity sentences, and integration: board creation with default lists, the one-response board payload, **every write route refused for viewers (403) and nothing changed**, strangers get 404, every card field saved and validated (including ignored extra fields), reorder with one write, moving across lists, a real rebalance, moving to another board's list refused, list CRUD with cascade, removed members unassigned, workspace deletion cascade, Swagger covers exactly the real routes.
 
 **Testing (Phase 1):** 52 tests with `node:test`: 28 unit (config, permission table and role map, tokens and JWT attacks, email templates, attempt limiter) and 24 integration against the local `tasksync-test` database through real HTTP (fetch, no supertest): sign-up, login, lockout, refresh rotation, theft detection, simultaneous refreshes, logout everywhere, CORS, headers, workspaces, invites (email, preview, forwarded link refused, replacement, decline), role checks for every role, the last-owner rule including two owners demoting each other at once.
@@ -84,6 +94,7 @@
 | 2 | Planning: the refresh cookie would be a third-party cookie (the React site and the API are different `onrender.com` sites; `onrender.com` is a public suffix), which Safari blocks | Browsers treat cookies on another site's requests as third-party | The client calls `/api` on its own address: Vite's dev proxy locally, a Render static-site rewrite live. The cookie becomes first-party and can be `SameSite=Strict`. The socket connects directly with the token, since rewrites don't carry WebSockets |
 | 3 | Every invite returned 500 "Cannot read properties of null" | Mongoose 9 ignores the old `new: true` option of `findOneAndUpdate`, so an upsert returned the document *before* the write (null for a new invite) | `returnDocument: 'after'` (the MongoDB driver's own option) in every call |
 | 4 | Every workspace route that needed the workspace crashed | The access middleware built `{ workspace, …, [resource]: doc }`; for resource `workspace` the computed key overwrote the loaded workspace with `null` | Put the computed key first so the loaded workspace wins; a test covers each route |
+| 7 | Checklist and attachment tests sent `undefined` ids | The JSON plugin that turns `_id` into `id` was only on the card schema; Mongoose plugins don't apply to embedded schemas | Added the plugin to the checklist-item and attachment schemas; the API now says `id` everywhere |
 | 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
 
@@ -167,5 +178,26 @@ Controllers only use `matchedData()`: fields that a validation rule declared. An
 
 **Q26. How do you keep the Swagger docs from going stale?** · *Complexity: 3/5*
 A test lists every route Express really has and compares it with the spec's paths, both ways. Adding a route without documenting it (or removing one and leaving its docs) fails `npm test`.
+
+**Q27. Why GridFS instead of storing files on disk?** · *Complexity: 3/5*
+Render's free disk is wiped on every restart and deploy, so files must live elsewhere; GridFS keeps them in MongoDB (chunks of 255 kB), backed up with the data, no extra service. Cloudinary/S3 aren't course tools. The trade-off is database space (Atlas free tier: 512 MB), hence 5 MB per file and 10 per card.
+
+**Q28. How do you stop someone uploading malware named `invoice.pdf`?** · *Complexity: 3/5*
+The type comes from the file's first bytes (`%PDF-`, the PNG and JPEG signatures, or valid UTF-8 text without control characters), never the name or the browser's Content-Type. Anything else is 415. The stored name gets the extension of the detected type, and downloads are always `attachment`, so nothing renders on our origin.
+
+**Q29. Why is the permission check before Multer?** · *Complexity: 2/5*
+Multer reads the whole upload into memory. Checking the role first means a viewer or stranger is refused before 5 MB is buffered: cheaper and harder to abuse.
+
+**Q30. Two people tick different checklist items at the same moment. Why doesn't one tick disappear?** · *Complexity: 4/5*
+Each tick is one update: `findOneAndUpdate({ _id, 'checklist._id': itemId }, { $set: { 'checklist.$.done': true } })`. MongoDB changes only that element. Loading the card, changing the array in JavaScript and saving would write back the whole array and erase the other person's change. A test fires both at once.
+
+**Q31. How does the activity log work?** · *Complexity: 3/5*
+Controllers call `announce()` after the write with a ready-made sentence ("Max moved 'Fix login' from To do to Doing"). An EventEmitter listener writes the Activity row and emits again so sockets can push it live. Sentences are built at change time, so the log stays readable after renames. Listeners are wrapped so a failed log write is logged and never breaks the request.
+
+**Q32. Why keep a comment counter instead of counting?** · *Complexity: 2/5*
+The board page shows every card's count; counting per card would be one query per card. `$inc` on create/delete is atomic, so ten simultaneous comments still count ten (tested).
+
+**Q33. Why can owners delete any comment but not edit it?** · *Complexity: 2/5*
+Moderation needs removal; editing would put words in someone else's mouth, and the author couldn't tell.
 
 *(More questions are added as each phase is built.)*

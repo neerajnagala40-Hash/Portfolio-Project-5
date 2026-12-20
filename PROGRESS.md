@@ -1,6 +1,6 @@
 # TaskSync: Progress
 
-**Current status:** Phase 2 ✅ (2026-12-20). **Next:** Phase 3 (checklist, comments, attachments, activity log).
+**Current status:** Phase 3 ✅ (2026-12-20). **Next:** Phase 4 (client foundation).
 
 ---
 
@@ -11,7 +11,7 @@
 | 0 | Planning: course check, differences from P1–4, decisions, docs | ✅ Done | 2026-12-20 |
 | 1 | Server setup, config, errors, logging, auth (JWT access + refresh), workspaces, roles, invites | ✅ 52 tests | 2026-12-20 |
 | 2 | Boards / lists / cards API, fractional positions, validation, Swagger | ✅ 78 tests | 2026-12-20 |
-| 3 | Card details: checklist, comments, labels, assignees, attachments (GridFS), activity log | ⬜ | |
+| 3 | Card details: checklist, comments, labels, assignees, attachments (GridFS), activity log | ✅ 90 tests | 2026-12-20 |
 | 4 | Client foundation: Vite, router, auth, Redux, Axios, theme, workspace pages | ⬜ | |
 | 5 | Board UI: lists and cards, move buttons, card dialog, optimistic updates | ⬜ | |
 | 6 | Real time: socket rooms, presence, live comments, Redux socket middleware | ⬜ | |

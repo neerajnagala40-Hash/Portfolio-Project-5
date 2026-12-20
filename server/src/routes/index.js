@@ -13,6 +13,7 @@ import * as invites from '../controllers/invites-controller.js';
 import { createAuthRouter } from './auth-routes.js';
 import { createWorkspaceRouter } from './workspace-routes.js';
 import { createBoardRouter } from './board-routes.js';
+import { createDetailRouter } from './detail-routes.js';
 
 export function corsOptions() {
   return {
@@ -58,6 +59,7 @@ export function createApiRouter({ loginLimiter = createLoginLimiter() } = {}) {
   router.use(authenticate);
   mount('', createWorkspaceRouter());
   mount('', createBoardRouter());
+  mount('', createDetailRouter());
 
   router.use(notFound);
   return router;

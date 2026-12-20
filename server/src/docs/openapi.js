@@ -164,6 +164,33 @@ const paths = {
     patch: op('Cards', 'Update any card fields', { params: [P.cardId], okSchema: obj({ card: ref('Card') }), body: ref('CardFields'), errors: [403, 404] }),
     delete: op('Cards', 'Delete a card with its comments and files', { params: [P.cardId], ok: 204, errors: [403, 404] })
   },
+  '/cards/{cardId}/checklist': { post: op('Checklist', 'Add a checklist item', { params: [P.cardId], ok: 201, okSchema: obj({ card: ref('Card') }), body: obj({ text: { type: 'string', maxLength: LIMITS.checklistText } }, ['text']), errors: [403, 404, 409] }) },
+  '/cards/{cardId}/checklist/{itemId}': {
+    patch: op('Checklist', 'Edit or tick an item', { params: [P.cardId, P.itemId], okSchema: obj({ card: ref('Card') }), body: obj({ text: { type: 'string' }, done: { type: 'boolean' } }), errors: [403, 404] }),
+    delete: op('Checklist', 'Remove an item', { params: [P.cardId, P.itemId], okSchema: obj({ card: ref('Card') }), errors: [403, 404] })
+  },
+  '/cards/{cardId}/comments': {
+    get: op('Comments', 'A card\'s comments, newest first', { params: [P.cardId, P.page, P.limit], okSchema: obj({ comments: { type: 'array', items: ref('Comment') }, meta: ref('PageMeta') }), errors: [404] }),
+    post: op('Comments', 'Comment on a card (member or owner)', { params: [P.cardId], ok: 201, okSchema: obj({ comment: ref('Comment'), commentCount: { type: 'integer' } }), body: obj({ text: { type: 'string', maxLength: LIMITS.commentText } }, ['text']), errors: [403, 404] })
+  },
+  '/comments/{commentId}': {
+    patch: op('Comments', 'Edit your own comment', { params: [P.commentId], okSchema: obj({ comment: ref('Comment') }), body: obj({ text: { type: 'string' } }, ['text']), errors: [403, 404] }),
+    delete: op('Comments', 'Delete your own comment (owners: any comment)', { params: [P.commentId], ok: 204, errors: [403, 404] })
+  },
+  '/cards/{cardId}/attachments': {
+    post: {
+      ...op('Attachments', 'Attach a file (PDF, PNG, JPEG or plain text, at most 5 MB, 10 per card)', { params: [P.cardId], ok: 201, okSchema: obj({ attachment: ref('Attachment'), card: ref('Card') }), errors: [400, 403, 404, 409, 413, 415], description: 'The type is detected from the file\'s first bytes, not its name.' }),
+      requestBody: { required: true, content: { 'multipart/form-data': { schema: obj({ file: { type: 'string', format: 'binary' } }, ['file']) } } }
+    }
+  },
+  '/cards/{cardId}/attachments/{attachmentId}': {
+    get: {
+      ...op('Attachments', 'Download an attachment', { params: [P.cardId, P.attachmentId], errors: [404] }),
+      responses: { 200: { description: 'The file (Content-Disposition: attachment)', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }, 401: { description: ERRORS[401] }, 404: { description: ERRORS[404] } }
+    },
+    delete: op('Attachments', 'Remove an attachment', { params: [P.cardId, P.attachmentId], okSchema: obj({ card: ref('Card') }), errors: [403, 404] })
+  },
+  '/boards/{boardId}/activity': { get: op('Activity', 'The board\'s activity log, newest first', { params: [P.boardId, P.page, P.limit, { name: 'cardId', in: 'query', schema: id, description: 'Only this card\'s history' }], okSchema: obj({ activity: { type: 'array', items: ref('Activity') }, meta: ref('PageMeta') }), errors: [404] }) },
   '/cards/{cardId}/move': { post: op('Cards', 'Move a card to an index, in its list or another list on the same board', { params: [P.cardId], okSchema: obj({ card: ref('Card'), reordered: ref('Reordered') }), body: obj({ listId: id, index }, ['index']), errors: [403, 404, 409], description: 'Usually writes one document (fractional position). If the gap is used up, the list is renumbered and `reordered` lists the new positions.' }) }
 };
 
