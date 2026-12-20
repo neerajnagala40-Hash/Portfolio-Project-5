@@ -1,0 +1,98 @@
+# Render Blueprint: two free services from this one repo. Secrets marked
+# sync: false are typed into the Render dashboard at deploy time; they are
+# never in this repo.
+#
+# If Render gives the API a different address than tasksync-api.onrender.com
+# (names are first come, first served), change it in three places below: the
+# /api rewrite, VITE_SOCKET_URL and the CSP's connect-src (client/csp.js
+# builds that string; a client test checks this file matches it).
+services:
+  # The Express API + Socket.io.
+  - type: web
+    name: tasksync-api
+    runtime: node
+    plan: free
+    # Same region as the Atlas cluster: every request makes database round
+    # trips, so app and database should be close together.
+    region: singapore
+    rootDir: server
+    # The pure-logic tests gate the build (Render has no database during the
+    # build); the full suite runs locally before every push.
+    buildCommand: npm ci && npm run test:unit
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      # MongoDB Atlas connection string (database name: tasksync)
+      - key: MONGODB_URI
+        sync: false
+      # A random value created by Render
+      - key: JWT_SECRET
+        generateValue: true
+      # The React site: invite and reminder links point here, and CORS allows it
+      - key: CLIENT_URL
+        value: https://tasksync.onrender.com
+      # Render puts 3 proxies in front of the app (Project 4 lesson)
+      - key: TRUST_PROXY_HOPS
+        value: "3"
+      # Free SMTP provider on port 2525 (Render's free plan blocks 25/465/587)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "2525"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # /ops status (basic auth); leave empty to keep /ops switched off
+      - key: OPS_USER
+        sync: false
+      - key: OPS_PASSWORD
+        sync: false
+
+  # The React app (static files). /api is rewritten to the API, so the refresh
+  # cookie is first-party (the two onrender.com subdomains are different
+  # sites). WebSockets can't go through a rewrite, so Socket.io connects to the
+  # API directly (VITE_SOCKET_URL).
+  - type: web
+    name: tasksync
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm test && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VITE_SOCKET_URL
+        value: https://tasksync-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://tasksync-api.onrender.com/api/*
+      # Client-side routing: every other path serves the app.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tasksync-api.onrender.com wss://tasksync-api.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

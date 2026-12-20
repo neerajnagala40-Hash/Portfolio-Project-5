@@ -21,6 +21,14 @@ const Inner = styled.div`
   gap: 16px;
   min-height: 56px;
   padding: 0 16px;
+  /* Small phones: icons and short labels only, so nothing is pushed off-screen. */
+  .narrow { display: none; }
+  @media (max-width: 479px) {
+    gap: 8px;
+    padding: 0 8px;
+    .wide { display: none; }
+    .narrow { display: inline; }
+  }
 `;
 
 const Logo = styled(Link)`
@@ -45,7 +53,7 @@ const Nav = styled.nav`
     font-weight: 600;
   }
   a.active { background: ${function soft(p) { return p.theme.colors.primarySoft; }}; color: ${function strong(p) { return p.theme.colors.primaryHover; }}; }
-  @media (max-width: 479px) { .optional { display: none; } }
+  @media (max-width: 479px) { a { padding: 8px 6px; } }
 `;
 
 const Menu = styled.div`
@@ -111,18 +119,18 @@ export default function AppHeader() {
       <Inner>
         <Logo to={user ? '/workspaces' : '/'} aria-label="TaskSync home">
           <img src="/favicon.svg" alt="" width="28" height="28" />
-          <span>TaskSync</span>
+          <span className="wide">TaskSync</span>
         </Logo>
         <Nav aria-label="Main">
           {user && <NavLink to="/workspaces">Workspaces</NavLink>}
-          {user && <NavLink to="/me/urgent" className="optional">My urgent tasks</NavLink>}
+          {user && <NavLink to="/me/urgent"><span className="wide">My urgent tasks</span><span className="narrow">Urgent</span></NavLink>}
         </Nav>
         {user ? (
           <Menu onKeyDown={handleMenuKey}>
             <Button $variant="ghost" aria-expanded={open} aria-haspopup="true" onClick={function toggle() { setOpen(!open); }}>
               <Avatar name={user.name} size={30} title="" />
               <span className="visually-hidden">Account menu for</span>
-              <span>{user.name.split(' ')[0]}</span>
+              <span className="wide">{user.name.split(' ')[0]}</span>
             </Button>
             {open && (
               <MenuPanel>
