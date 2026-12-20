@@ -191,6 +191,7 @@ const paths = {
     delete: op('Attachments', 'Remove an attachment', { params: [P.cardId, P.attachmentId], okSchema: obj({ card: ref('Card') }), errors: [403, 404] })
   },
   '/boards/{boardId}/activity': { get: op('Activity', 'The board\'s activity log, newest first', { params: [P.boardId, P.page, P.limit, { name: 'cardId', in: 'query', schema: id, description: 'Only this card\'s history' }], okSchema: obj({ activity: { type: 'array', items: ref('Activity') }, meta: ref('PageMeta') }), errors: [404] }) },
+  '/me/urgent': { get: op('Me', 'My most urgent open cards across all my boards (overdue first, then due date, then priority)', { params: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }], okSchema: obj({ cards: { type: 'array', items: ref('UrgentCard') }, meta: obj({ openAssigned: { type: 'integer' }, overdue: { type: 'integer' } }) }), errors: [400], description: 'Ranked with a min-heap that keeps the top k in O(n log k).' }) },
   '/cards/{cardId}/move': { post: op('Cards', 'Move a card to an index, in its list or another list on the same board', { params: [P.cardId], okSchema: obj({ card: ref('Card'), reordered: ref('Reordered') }), body: obj({ listId: id, index }, ['index']), errors: [403, 404, 409], description: 'Usually writes one document (fractional position). If the gap is used up, the list is renumbered and `reordered` lists the new positions.' }) }
 };
 

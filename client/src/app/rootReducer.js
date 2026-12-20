@@ -9,6 +9,7 @@ import boardReducer from '../features/boards/boardSlice.js';
 import commentsReducer from '../features/cards/commentsSlice.js';
 import activityReducer from '../features/activity/activitySlice.js';
 import presenceReducer from '../features/presence/presenceSlice.js';
+import urgentReducer from '../features/urgent/urgentSlice.js';
 
 const reducers = {
   auth: authReducer,
@@ -17,7 +18,8 @@ const reducers = {
   board: boardReducer,
   comments: commentsReducer,
   activity: activityReducer,
-  presence: presenceReducer
+  presence: presenceReducer,
+  urgent: urgentReducer
 };
 
 const RESET_ON = new Set([logout.fulfilled.type, logoutEverywhere.fulfilled.type, sessionExpired.type]);

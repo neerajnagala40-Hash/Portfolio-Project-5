@@ -7,7 +7,8 @@ export function dueStatus(card, now = Date.now()) {
   if (card.done) return 'done';
   const due = new Date(card.dueDate).getTime();
   if (due < now) return 'overdue';
-  if (due - now < DAY) return 'today';
+  // "Today" means the same calendar day where the user is, not "within 24 h".
+  if (new Date(due).toDateString() === new Date(now).toDateString()) return 'today';
   if (due - now < 3 * DAY) return 'soon';
   return 'later';
 }

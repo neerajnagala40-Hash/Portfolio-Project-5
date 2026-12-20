@@ -106,7 +106,9 @@ describe('dates', function suite() {
     assert.equal(dueStatus({ dueDate: null }, now), null);
     assert.equal(dueStatus({ dueDate: '2026-06-09T12:00:00Z' }, now), 'overdue');
     assert.equal(dueStatus({ dueDate: '2026-06-09T12:00:00Z', done: true }, now), 'done');
-    assert.equal(dueStatus({ dueDate: '2026-06-10T20:00:00Z' }, now), 'today');
+    assert.equal(dueStatus({ dueDate: '2026-06-10T15:00:00Z' }, now), 'today');
+    // Under 24 hours away but tomorrow (in most time zones): not "today".
+    assert.equal(dueStatus({ dueDate: new Date(now + 23 * 3600_000).toISOString() }, now), new Date(now + 23 * 3600_000).toDateString() === new Date(now).toDateString() ? 'today' : 'soon');
     assert.equal(dueStatus({ dueDate: '2026-06-12T12:00:00Z' }, now), 'soon');
     assert.equal(dueStatus({ dueDate: '2026-07-01T12:00:00Z' }, now), 'later');
   });

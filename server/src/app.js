@@ -1,5 +1,6 @@
 // Builds the Express app. It does not listen: server.js does that, and the
 // integration tests call listen(0) on a random port.
+import { createOpsRouter } from './routes/ops-routes.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import config from './config/index.js';
@@ -13,7 +14,7 @@ import { createApiRouter } from './routes/index.js';
 import { createDocsRouter } from './routes/docs-routes.js';
 
 // Options let tests inject a login limiter with a fake clock.
-export function createApp({ loginLimiter = createLoginLimiter() } = {}) {
+export function createApp({ loginLimiter = createLoginLimiter(), ops } = {}) {
   const app = express();
   app.locals.loginLimiter = loginLimiter;
 
@@ -37,6 +38,7 @@ export function createApp({ loginLimiter = createLoginLimiter() } = {}) {
   });
 
   app.use(createDocsRouter());
+  app.use(createOpsRouter(ops ? { ops } : {}));
   const apiRouter = createApiRouter({ loginLimiter });
   // Kept for the docs test, which lists every route.
   app.locals.apiRouter = apiRouter;

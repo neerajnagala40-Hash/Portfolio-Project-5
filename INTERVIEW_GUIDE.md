@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phases 1–6 ✅ 2026-12-20 · Phases 7–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–7 ✅ 2026-12-20 · Phase 8 ⬜
 
 ---
 
@@ -74,6 +74,12 @@
 | Removed members are pulled out of rooms at once | They stop seeing changes immediately, not at their next reconnect | The server tracks which workspace each joined board belongs to |
 | Presence as a Map of Maps in memory | Fast, and one person with two tabs counts once | Single server only; several servers would need a shared store (Redis adapter isn't a course tool, and the free plan has one instance) |
 | Socket logic in Redux middleware | Components dispatch normal actions; the middleware connects, joins, refreshes an expired token and reloads the board after a reconnect so missed events aren't lost | — |
+| Urgent tasks ranked on the server with a size-k min-heap | One indexed query, then O(n log k) to keep the k most urgent (the root is the least urgent of the current top k). Pure function, tested against a full sort | For small n a sort would be just as fast; the heap shows the technique and scales |
+| Reminder job on Node timers, idempotent via `reminderSentFor` | No scheduler library (not a course tool). Render's free plan sleeps and timers stop, but every run looks for all overdue, un-reminded cards, so the first run after waking catches up. A double run sends nothing twice. Changing the due date re-arms the reminder | Reminders can be late by up to the sleep time |
+| A card is marked reminded only if every assignee's email succeeded | A failed send is retried at the next run | A person could get the same card twice if one of two assignees' emails failed |
+| `/ops` JSON behind express-basic-auth, off unless configured | One admin, over HTTPS; constant-time compare and the same lockout as logins | Basic auth resends the password each request |
+| Seed script with readline confirmation, refuses production, `--remote` + typing the name for Atlas | Wiping the live database by accident is the worst possible mistake | — |
+| Postman collection generated from code, checked against the OpenAPI routes | The JSON can't be invalid or call a route that doesn't exist | Re-run `npm run postman` after changes (a test catches forgetting) |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -96,6 +102,8 @@
 
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
+
+**Testing (Phase 7):** server 120 tests (+20): urgency comparator and heap (same top 10 as a full sort of 300 cards), reminder selection (once per due date, re-armed when moved, skips done/future/unassigned), urgent endpoint (order, limit validation, removed workspaces excluded), reminder job (one digest per person, second run sends nothing, due-date change re-arms, demo addresses skipped but marked), /ops (401 + realm, wrong password, status JSON, no-store), seed (demo logins work, overdue data present), Postman (every request exists in the spec, every request has a test with named functions, committed JSON up to date). Browser: urgent page with the seeded demo member (3 overdue first).
 
 **Testing (Phase 6):** server 100 tests (+10): presence unit tests; 8 integration tests with real `socket.io-client` connections: bad/missing token refused, outsiders can't join, change reaches others but not the sender, activity reaches everyone, no leak between boards, presence join/leave, removed member kicked and can't rejoin, board deletion reaches everyone, role change notifies. Client 72 tests (+4): the middleware with a fake socket (connect with current token, join, messages → store, reconnect → rejoin + reload, logout → disconnect). Browser: two tabs on one board, cards added and moved in one appear in the other; presence shows the person once.
 
@@ -124,6 +132,8 @@
 | 9 | Invited newcomers who went through "Log in as …" got an empty sign-up form | The login page's "Create an account" link kept `next` but dropped the invited `email` | Both auth pages pass `email` along with `next`; found in the browser walkthrough |
 | 10 | After saving a card, the Priority box jumped back to its old value (the save had worked) | React 19 resets a form after its action finishes; a `<select>` resets to the value it had when it first appeared | The form gets a new `key` (the saved card's version) after each save, so it is re-created from the saved card |
 | 11 | The board's live-event reducer received the whole Redux action instead of the event | I passed a helper with the signature `(state, event)` straight in as a case reducer, which receives `(state, action)` | Wrapped it: `applyBoardEvent(state, action.payload)`; caught by the unit tests |
+| 12 | `?limit=3` on the urgent endpoint was ignored | The shared `validData()` helper only reads validated *body* fields by default | Pass `['query']` for query parameters; the integration test caught it |
+| 13 | A card due tomorrow morning showed "Due today" | "Today" was computed as "less than 24 hours away" | Compare calendar dates in the user's time zone |
 | 7 | Checklist and attachment tests sent `undefined` ids | The JSON plugin that turns `_id` into `id` was only on the card schema; Mongoose plugins don't apply to embedded schemas | Added the plugin to the checklist-item and attachment schemas; the API now says `id` everywhere |
 | 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
@@ -283,5 +293,23 @@ Rooms and presence live in one process's memory. With several instances, a broad
 
 **Q51. Someone is removed from a workspace while looking at a board. What happens?** · *Complexity: 4/5*
 The members-changed event makes the socket layer find that user's sockets in that workspace's board rooms and remove them, then send `workspace:removed`. Their screen replaces the board with an explanation. Their REST calls would get 404 anyway; rejoining is refused because the join re-checks membership.
+
+**Q52. Walk through "My urgent tasks".** · *Complexity: 4/5*
+Find the user's workspaces, then one indexed query for their open assigned cards. A min-heap of size k, whose root is the least urgent card kept so far, takes each card: if it's more urgent than the root, it replaces it (O(log k)). At the end, pop everything and reverse: the k most urgent, in order, in O(n log k) instead of sorting all n.
+
+**Q53. Why is the comparator "overdue, then due date, then priority"?** · *Complexity: 2/5*
+Something late is the most pressing whatever its label; among the rest, the nearest deadline; priority breaks ties; card age makes the order stable. Cards without a date come after dated ones.
+
+**Q54. How does the reminder job avoid sending the same email twice?** · *Complexity: 4/5*
+Each card stores `reminderSentFor`, the due date it was reminded for. A card qualifies only if it's overdue and that field differs from its current due date. After sending, it's set with a conditional update (`{ _id, dueDate }`), so if the date changed meanwhile, the new date still gets a reminder. Running twice finds nothing to do.
+
+**Q55. Render's free plan sleeps. What happens to the timer?** · *Complexity: 3/5*
+It stops while the process is asleep. The job doesn't depend on running at exact times: the first run after waking (5 s after start-up) finds everything that became overdue meanwhile. A real scheduler or an external cron hitting an endpoint would make reminders punctual.
+
+**Q56. How is `/ops` protected?** · *Complexity: 3/5*
+express-basic-auth with a custom authorizer using `safeCompare` (constant time) for both user and password (combined with `&` so both always run). Failures count toward the same lockout as logins. It's a 404 unless both environment variables are set, and served with `Cache-Control: no-store`.
+
+**Q57. How do you keep the Postman collection honest?** · *Complexity: 3/5*
+It's built by a script, not edited by hand. A unit test turns each request into `METHOD /path/{param}` and checks it exists in the OpenAPI spec, which another test checks against Express's real routes. A third test fails if the committed JSON is out of date.
 
 *(More questions are added as each phase is built.)*

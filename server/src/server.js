@@ -8,6 +8,7 @@ import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/email.js';
 import { registerListeners } from './services/listeners.js';
 import { attachSockets, detachSockets } from './sockets/index.js';
+import { startReminderJob, stopReminderJob } from './jobs/overdue-reminders.js';
 
 async function start() {
   try {
@@ -27,12 +28,14 @@ async function start() {
 
   server.listen(config.port, function onListening() {
     logger.info(`TaskSync API listening on ${config.appUrl} (${config.env})`);
+    if (config.reminders.enabled) startReminderJob();
   });
 
   // Render sends SIGTERM before stopping the service; finishing open requests
   // and closing the database cleanly avoids cut-off responses.
   function shutdown(signal) {
     logger.info(`${signal} received, shutting down`);
+    stopReminderJob();
     detachSockets();
     server.close(async function onClosed() {
       await disconnectDatabase();

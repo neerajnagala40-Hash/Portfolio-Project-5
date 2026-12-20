@@ -1,5 +1,6 @@
 // The /api router: CORS, no-store, public routes, then authenticate, then the
 // resource routers.
+import { createMeRouter } from './me-routes.js';
 import express from 'express';
 import cors from 'cors';
 import config from '../config/index.js';
@@ -60,6 +61,7 @@ export function createApiRouter({ loginLimiter = createLoginLimiter() } = {}) {
   mount('', createWorkspaceRouter());
   mount('', createBoardRouter());
   mount('', createDetailRouter());
+  mount('', createMeRouter());
 
   router.use(notFound);
   return router;
