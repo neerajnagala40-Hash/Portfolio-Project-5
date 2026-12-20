@@ -66,9 +66,11 @@ export async function update(req, res) {
 
 export async function remove(req, res) {
   const { workspace } = req.access;
+  // Read before deleting: the socket layer tells these people it's gone.
+  const memberIds = workspace.members.map(function id(m) { return String(m.user._id || m.user); });
   await deleteWorkspaceContent(workspace._id);
   await workspace.deleteOne();
-  appEvents.emit(EVENTS.WORKSPACE_DELETED, { workspaceId: String(workspace._id), actorId: req.user.id });
+  appEvents.emit(EVENTS.WORKSPACE_DELETED, { workspaceId: String(workspace._id), actorId: req.user.id, memberIds });
   res.status(204).end();
 }
 

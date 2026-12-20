@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phases 1–5 ✅ 2026-12-20 · Phases 6–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–6 ✅ 2026-12-20 · Phases 7–8 ⬜
 
 ---
 
@@ -69,6 +69,11 @@
 | Card id in the URL (`?card=`) | A card can be linked to, and Back closes the dialog | — |
 | Shared pure files copied to the client (`positions.js`, `card-fields.js`) with a test that they're identical | Client and server compute positions and limits the same way, without a shared package | Copy step when they change; the test catches forgetting |
 | Attachments downloaded with Axios into a Blob | The access token lives in memory, so a plain link can't carry it | The whole file is held in memory briefly (max 5 MB) |
+| Socket.io only broadcasts; every change goes through REST | One path for validation, permissions and the database; sockets can't be used to write. Simple to test with plain HTTP | Two channels to reason about |
+| Rooms `board:<id>` and `user:<id>`, membership checked on every join | A guessed board id gets nothing; workspace-level news (role change, removal) reaches all of a person's tabs | One database query per join |
+| Removed members are pulled out of rooms at once | They stop seeing changes immediately, not at their next reconnect | The server tracks which workspace each joined board belongs to |
+| Presence as a Map of Maps in memory | Fast, and one person with two tabs counts once | Single server only; several servers would need a shared store (Redis adapter isn't a course tool, and the free plan has one instance) |
+| Socket logic in Redux middleware | Components dispatch normal actions; the middleware connects, joins, refreshes an expired token and reloads the board after a reconnect so missed events aren't lost | — |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -91,6 +96,8 @@
 
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
+
+**Testing (Phase 6):** server 100 tests (+10): presence unit tests; 8 integration tests with real `socket.io-client` connections: bad/missing token refused, outsiders can't join, change reaches others but not the sender, activity reaches everyone, no leak between boards, presence join/leave, removed member kicked and can't rejoin, board deletion reaches everyone, role change notifies. Client 72 tests (+4): the middleware with a fake socket (connect with current token, join, messages → store, reconnect → rejoin + reload, logout → disconnect). Browser: two tabs on one board, cards added and moved in one appear in the other; presence shows the person once.
 
 **Testing (Phase 5):** client 68 tests: board reducer (load, version ordering, rebalance, deleted cards never come back, list deletion, other boards' events ignored, comment counts counted once), shared files identical to the server's, due-date status, form change diff (nothing sent when nothing changed), checklist editor reducer. Browser walkthrough: add cards, Alt + → move (announced, focus follows the card), card dialog (details, assignee, due date, checklist, comment, upload), Escape closes, reload shows everything persisted, activity panel, no console errors.
 
@@ -258,5 +265,23 @@ Several related pieces of state (draft, which item is being edited, its text, hi
 
 **Q45. Why isn't the card dialog in the main bundle?** · *Complexity: 2/5*
 It's `React.lazy`: the board appears first and the dialog's code loads the first time a card is opened.
+
+**Q46. How do you authenticate a WebSocket?** · *Complexity: 3/5*
+The client sends the access token in Socket.io's handshake `auth` payload (a function, so reconnections send the current token). A server middleware verifies it with the same JWT code as the REST API; an expired token is refused with `TOKEN_EXPIRED`, and the client refreshes and reconnects. Cookies aren't used, so there's no cross-site WebSocket hijacking risk.
+
+**Q47. Why not let clients send changes over the socket?** · *Complexity: 3/5*
+Validation, permissions, errors and tests already exist for REST. Writing over sockets would duplicate all of it. The socket is a one-way announcement channel: "write, then announce".
+
+**Q48. The person who moved a card gets the answer from HTTP. How do they avoid getting the same change again from the socket?** · *Complexity: 3/5*
+Axios sends `X-Socket-Id` with every request. The server broadcasts with `io.to(room).except(originSocketId)`. Their other tabs still get it, because each tab has its own socket.
+
+**Q49. A user's Wi-Fi drops for a minute. What do they miss, and how do you recover?** · *Complexity: 4/5*
+Socket.io doesn't replay missed messages. On reconnect the middleware rejoins the room and reloads the board over REST; version numbers make merging safe. Meanwhile the header shows "Reconnecting…", so they know the board may be stale.
+
+**Q50. How would this scale to several servers?** · *Complexity: 5/5*
+Rooms and presence live in one process's memory. With several instances, a broadcast from one wouldn't reach sockets on another: you'd need a Socket.io adapter (Redis or the MongoDB adapter) and shared presence, plus sticky sessions for polling transport. The free plan has one instance, and the Redis adapter isn't a course tool, so this is a documented limit.
+
+**Q51. Someone is removed from a workspace while looking at a board. What happens?** · *Complexity: 4/5*
+The members-changed event makes the socket layer find that user's sockets in that workspace's board rooms and remove them, then send `workspace:removed`. Their screen replaces the board with an explanation. Their REST calls would get 404 anyway; rejoining is refused because the join re-checks membership.
 
 *(More questions are added as each phase is built.)*

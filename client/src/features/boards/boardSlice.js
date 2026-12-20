@@ -163,6 +163,8 @@ const boardSlice = createSlice({
   reducers: {
     boardEventReceived: function received(state, action) { applyBoardEvent(state, action.payload); },
     boardClosed: function closed() { return emptyBoard(); },
+    // Removed from the workspace, or the workspace was deleted (socket).
+    boardAccessLost: function lost(state, action) { if (state.boardId) state.status = action.payload; },
     // Members changed in the workspace (socket): refreshed list from the server.
     membersReplaced: function members(state, action) { state.members = action.payload; }
   },
@@ -218,7 +220,7 @@ const boardSlice = createSlice({
   }
 });
 
-export const { boardEventReceived, boardClosed, membersReplaced } = boardSlice.actions;
+export const { boardEventReceived, boardClosed, boardAccessLost, membersReplaced } = boardSlice.actions;
 export default boardSlice.reducer;
 
 const listSelectors = listsAdapter.getSelectors(function lists(state) { return state.board.lists; });

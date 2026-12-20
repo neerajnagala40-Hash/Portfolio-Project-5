@@ -7,6 +7,7 @@ import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/email.js';
 import { registerListeners } from './services/listeners.js';
+import { attachSockets, detachSockets } from './sockets/index.js';
 
 async function start() {
   try {
@@ -19,6 +20,8 @@ async function start() {
   registerListeners();
   const app = createApp();
   const server = http.createServer(app);
+  // Socket.io shares the HTTP server (and port) with Express.
+  attachSockets(server);
   // Not awaited: a slow SMTP server must not delay start-up; the result is logged.
   if (config.isProduction) verifyEmailTransport();
 
@@ -30,6 +33,7 @@ async function start() {
   // and closing the database cleanly avoids cut-off responses.
   function shutdown(signal) {
     logger.info(`${signal} received, shutting down`);
+    detachSockets();
     server.close(async function onClosed() {
       await disconnectDatabase();
       process.exit(0);

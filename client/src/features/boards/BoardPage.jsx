@@ -239,11 +239,11 @@ export default function BoardPage() {
 
   if (status === 'failed' && error && error.status === 404) return <NotFoundPage message="This board doesn't exist, or you're not a member of its workspace." />;
   if (status === 'failed') return <div style={{ padding: 24 }}><Alert tone="error">{error ? error.message : 'The board could not be loaded.'}</Alert></div>;
-  if (status === 'deleted') {
+  if (status === 'deleted' || status === 'removed') {
     return (
       <div style={{ padding: 24, maxWidth: 640, margin: '0 auto' }}>
-        <Alert tone="warning">This board was deleted by its owner.</Alert>
-        <Button onClick={function back() { navigate(boardState.workspace ? `/workspaces/${boardState.workspace.id}` : '/workspaces'); }}>Back to the workspace</Button>
+        <Alert tone="warning">{status === 'deleted' ? 'This board (or its workspace) was deleted.' : 'You were removed from this workspace, so this board is no longer available.'}</Alert>
+        <Button onClick={function back() { navigate(status === 'removed' || !boardState.workspace ? '/workspaces' : `/workspaces/${boardState.workspace.id}`); }}>{status === 'removed' ? 'Back to your workspaces' : 'Back to the workspace'}</Button>
       </div>
     );
   }

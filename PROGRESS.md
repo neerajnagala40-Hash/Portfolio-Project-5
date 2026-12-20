@@ -1,6 +1,6 @@
 # TaskSync: Progress
 
-**Current status:** Phase 5 ✅ (2026-12-20). **Next:** Phase 6 (Socket.io).
+**Current status:** Phase 6 ✅ (2026-12-20). **Next:** Phase 7 (urgent view, reminders, ops, seed, Postman).
 
 ---
 
@@ -14,7 +14,7 @@
 | 3 | Card details: checklist, comments, labels, assignees, attachments (GridFS), activity log | ✅ 90 tests | 2026-12-20 |
 | 4 | Client foundation: Vite, router, auth, Redux, Axios, theme, workspace pages | ✅ 91 server + 54 client tests | 2026-12-20 |
 | 5 | Board UI: lists and cards, move buttons, card dialog, optimistic updates | ✅ 68 client tests | 2026-12-20 |
-| 6 | Real time: socket rooms, presence, live comments, Redux socket middleware | ⬜ | |
+| 6 | Real time: socket rooms, presence, live comments, Redux socket middleware | ✅ 100 server + 72 client tests | 2026-12-20 |
 | 7 | Urgent tasks (heap), overdue-email job, `/ops`, seed, Postman | ⬜ | |
 | 8 | Quality pass, README, deploy both apps, live checks, `v1-live` | ⬜ | |
 
