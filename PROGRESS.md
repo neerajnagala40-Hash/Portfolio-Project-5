@@ -1,6 +1,6 @@
 # TaskSync: Progress
 
-**Current status:** Phase 1 ✅ (2026-12-20). **Next:** Phase 2 (boards / lists / cards API, positions, Swagger).
+**Current status:** Phase 2 ✅ (2026-12-20). **Next:** Phase 3 (checklist, comments, attachments, activity log).
 
 ---
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 0 | Planning: course check, differences from P1–4, decisions, docs | ✅ Done | 2026-12-20 |
 | 1 | Server setup, config, errors, logging, auth (JWT access + refresh), workspaces, roles, invites | ✅ 52 tests | 2026-12-20 |
-| 2 | Boards / lists / cards API, fractional positions, validation, Swagger | ⬜ | |
+| 2 | Boards / lists / cards API, fractional positions, validation, Swagger | ✅ 78 tests | 2026-12-20 |
 | 3 | Card details: checklist, comments, labels, assignees, attachments (GridFS), activity log | ⬜ | |
 | 4 | Client foundation: Vite, router, auth, Redux, Axios, theme, workspace pages | ⬜ | |
 | 5 | Board UI: lists and cards, move buttons, card dialog, optimistic updates | ⬜ | |
@@ -43,6 +43,10 @@ None right now. (The 4 planning questions were answered on 2026-12-20; see the d
 | Refresh tokens | Random 32-byte strings stored as SHA-256 hashes (not JWTs), rotated on every use, family revoked if a used one comes back; TTL index cleans up. So `JWT_SECRET` is the only token secret | Claude, 2026-12-20 |
 | CSRF on cookie routes | `/auth/refresh`, `/logout`, `/logout-all` need an `X-TaskSync-Client: 1` header (a form can't send it; another site's script needs a CORS pre-flight we refuse). No csurf | Claude, 2026-12-20 |
 | Invite links | `CLIENT_URL/invite#token=…`: the token is in the fragment, which never reaches a server log. Accepting needs the invited address. The link is also returned to the owner (demo addresses are never emailed) | Claude, 2026-12-20 |
+| Move API | `{ listId, index }`; the server computes the fractional position from current siblings; rebalances return `reordered` | Claude, 2026-12-20 |
+| Card fields in Phase 2 | Assignees, labels, due date, priority and done went into Phase 2's card PATCH (the brief lists them in Phase 3); Phase 3 keeps checklist, comments, attachments, activity | Claude, 2026-12-20 |
+| Assignees | Owners and members only (a viewer couldn't update the card) | Claude, 2026-12-20 |
+| Limits | 50 lists per board, 500 cards per list, 8 labels, 10 assignees, 50 checklist items, 10 attachments of 5 MB | Claude, 2026-12-20 |
 | Unknown `/api` routes | 401 before 404 for callers without a token (authenticate runs first); 404 with a token | Claude, 2026-12-20 |
 
 ---

@@ -3,7 +3,7 @@
 > The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
 > Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
 
-**Progress:** Phase 0 ✅ · Phase 1 ✅ 2026-12-20 · Phases 2–8 ⬜
+**Progress:** Phase 0 ✅ · Phases 1–2 ✅ 2026-12-20 · Phases 3–8 ⬜
 
 ---
 
@@ -37,6 +37,15 @@
 | Role Map (userId → role) per request | O(1) for the caller's role and for "is every assignee a member?" checks later | Built per request (O(members)); a cache would need invalidation on role changes |
 | 404 for non-members, 403 for members without the right | Doesn't reveal that a workspace exists to strangers; members get a clear "viewers can't edit" | Debugging "why 404?" needs the logs |
 | "Keep one owner" inside the update query | `$elemMatch` "another owner exists" makes the check and the write one atomic step; two owners demoting each other at once can't both win | The condition is harder to read than an if statement (commented in code) |
+| Fractional positions (`(a + b) / 2`) with rare rebalancing | A move writes one document instead of renumbering the list; ties broken by id so every client sorts the same | After ~30 moves into the same gap precision runs out: the list is renumbered in one `bulkWrite` and the response lists the new positions (`reordered`) |
+| Move API takes `{ listId, index }`, not a position | The server computes the position from the siblings it reads now, so a client with a slightly stale view still lands the card where the user meant | One extra read (the siblings) per move |
+| `GET /boards/:id` returns board + lists + cards + members | The board page renders after one request; no waterfall | A board with thousands of cards would need paging; limits are 50 lists × 500 cards |
+| `workspace` copied onto lists, cards and comments | Every permission check is two reads (resource + workspace) instead of a chain | Denormalised data must never change; it doesn't (things can't move between workspaces) |
+| Comments in their own collection; checklist and attachment records embedded | Comments grow without limit (16 MB document cap) and are paged; checklists and attachment metadata are small and always shown with the card | Two queries for a card's detail view |
+| `version` number on boards, lists and cards, `$inc` on every write | Socket events can arrive out of order; clients drop an event older than what they have | Clients must compare versions (one line in a reducer) |
+| "Write, then announce" via EventEmitter | Controllers emit after the database write succeeds; the activity log and sockets listen. Nobody hears about a change that didn't happen | The activity row is written just after the response, so a crash in between loses one log line |
+| Assignees must be owners or members | A viewer can't update a card they're responsible for | Owners must promote someone before assigning them |
+| Hand-written OpenAPI + a test that compares it with Express's routes | swagger-jsdoc isn't a course tool; the test fails the build if a route is undocumented or a documented route is gone | The spec is long; builder helpers keep each route to one entry |
 | Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
 
 ## 6. What we didn't use and why
@@ -60,6 +69,8 @@
 ## 8. Security, testing and deployment
 **Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
 
+**Testing (Phase 2):** +26 tests (78 total): positions (midpoint, ends, clamping, precision exhaustion after ~30 moves, ties, rebalance), activity sentences, and integration: board creation with default lists, the one-response board payload, **every write route refused for viewers (403) and nothing changed**, strangers get 404, every card field saved and validated (including ignored extra fields), reorder with one write, moving across lists, a real rebalance, moving to another board's list refused, list CRUD with cascade, removed members unassigned, workspace deletion cascade, Swagger covers exactly the real routes.
+
 **Testing (Phase 1):** 52 tests with `node:test`: 28 unit (config, permission table and role map, tokens and JWT attacks, email templates, attempt limiter) and 24 integration against the local `tasksync-test` database through real HTTP (fetch, no supertest): sign-up, login, lockout, refresh rotation, theft detection, simultaneous refreshes, logout everywhere, CORS, headers, workspaces, invites (email, preview, forwarded link refused, replacement, decline), role checks for every role, the last-owner rule including two owners demoting each other at once.
 
 ## 9. Known limitations and scaling
@@ -73,6 +84,7 @@
 | 2 | Planning: the refresh cookie would be a third-party cookie (the React site and the API are different `onrender.com` sites; `onrender.com` is a public suffix), which Safari blocks | Browsers treat cookies on another site's requests as third-party | The client calls `/api` on its own address: Vite's dev proxy locally, a Render static-site rewrite live. The cookie becomes first-party and can be `SameSite=Strict`. The socket connects directly with the token, since rewrites don't carry WebSockets |
 | 3 | Every invite returned 500 "Cannot read properties of null" | Mongoose 9 ignores the old `new: true` option of `findOneAndUpdate`, so an upsert returned the document *before* the write (null for a new invite) | `returnDocument: 'after'` (the MongoDB driver's own option) in every call |
 | 4 | Every workspace route that needed the workspace crashed | The access middleware built `{ workspace, …, [resource]: doc }`; for resource `workspace` the computed key overwrote the loaded workspace with `null` | Put the computed key first so the loaded workspace wins; a test covers each route |
+| 6 | The docs test couldn't see most routes | Express 5's router doesn't expose the path a sub-router is mounted at (Express 4 had a regexp on each layer) | The API router records its own mounts (`router.mounts`) and the route lister walks them |
 | 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
 
 ## 11. Likely interview questions
@@ -131,5 +143,29 @@ JSON can carry objects: `{ "email": { "$gt": "" } }` would turn an equality filt
 
 **Q18. What does the config module do at start-up?** · *Complexity: 2/5*
 It turns environment variables into one frozen object, gives development and tests safe defaults, refuses tests on anything but a local `-test` database, and in production refuses to start, listing every missing or weak secret, rather than failing later on the first login.
+
+**Q19. Walk me through moving a card.** · *Complexity: 3/5*
+`POST /cards/:id/move { listId, index }`. Validation, then the permission check (card → workspace → role). The server reads the target list's other cards sorted by position, computes the midpoint between the neighbours at that index, and updates only the moved card (`$set` list and position, `$inc` version). Then it announces `card.moved`; the activity log and the board's socket room hear about it.
+
+**Q20. What happens when fractional positions run out of precision?** · *Complexity: 4/5*
+Doubles have 52 bits of fraction, so halving one gap repeatedly gives about 30 safe moves before the gap drops below 1e-6 (the unit test measures it). Then `positionAt` reports `rebalance: true` and the server renumbers that list to 1024, 2048, … in one `bulkWrite`, with the moved card at its index. The response's `reordered` array gives clients every new position.
+
+**Q21. Two people move cards into the same gap at the same moment. What happens?** · *Complexity: 4/5*
+Both get the same midpoint. Sorting by position then id makes every client show the same order, and the next move into that spot sees equal neighbours and rebalances. Nothing breaks; the worst case is an order neither person chose exactly, which the next move fixes.
+
+**Q22. Why does the move API take an index instead of a position?** · *Complexity: 3/5*
+The user means "put it third", and the client's copy of the list may be a moment old. The server computes the position from the current siblings, so the intent holds even if someone else just changed the list.
+
+**Q23. Why copy the workspace id onto every list, card and comment?** · *Complexity: 3/5*
+Permission checks need the workspace's members. With the id on the card, it's two reads (card, workspace) instead of card → list → board → workspace. It's safe to denormalise because the value never changes.
+
+**Q24. Why not embed comments in the card?** · *Complexity: 3/5*
+A busy card could collect thousands of comments; a MongoDB document is capped at 16 MB and every card read would carry them. Comments get their own collection with a `{ card, createdAt }` index for paging, and the card keeps a `commentCount` so the board doesn't count them on every load.
+
+**Q25. How do you stop a client from setting fields it shouldn't, like `board` or `version`?** · *Complexity: 2/5*
+Controllers only use `matchedData()`: fields that a validation rule declared. Anything else in the body is dropped. A test sends `board`, `version` and `commentCount` and checks none was stored.
+
+**Q26. How do you keep the Swagger docs from going stale?** · *Complexity: 3/5*
+A test lists every route Express really has and compares it with the spec's paths, both ways. Adding a route without documenting it (or removing one and leaving its docs) fails `npm test`.
 
 *(More questions are added as each phase is built.)*

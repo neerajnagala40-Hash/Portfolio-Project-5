@@ -10,6 +10,7 @@ import notFound from './middleware/not-found.js';
 import errorHandler from './middleware/error-handler.js';
 import { createLoginLimiter } from './middleware/login-limiter.js';
 import { createApiRouter } from './routes/index.js';
+import { createDocsRouter } from './routes/docs-routes.js';
 
 // Options let tests inject a login limiter with a fake clock.
 export function createApp({ loginLimiter = createLoginLimiter() } = {}) {
@@ -35,7 +36,11 @@ export function createApp({ loginLimiter = createLoginLimiter() } = {}) {
     res.status(db === 'up' ? 200 : 503).json({ status: db === 'up' ? 'ok' : 'degraded', database: db, uptimeSeconds: Math.round(process.uptime()) });
   });
 
-  app.use('/api', createApiRouter({ loginLimiter }));
+  app.use(createDocsRouter());
+  const apiRouter = createApiRouter({ loginLimiter });
+  // Kept for the docs test, which lists every route.
+  app.locals.apiRouter = apiRouter;
+  app.use('/api', apiRouter);
 
   app.use(notFound);
   app.use(errorHandler);

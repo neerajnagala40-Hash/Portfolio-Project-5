@@ -12,6 +12,7 @@ import { tokenRules } from '../validators/workspace-validators.js';
 import * as invites from '../controllers/invites-controller.js';
 import { createAuthRouter } from './auth-routes.js';
 import { createWorkspaceRouter } from './workspace-routes.js';
+import { createBoardRouter } from './board-routes.js';
 
 export function corsOptions() {
   return {
@@ -24,7 +25,7 @@ export function corsOptions() {
     // Needed only for the cookie fallback (COOKIE_SAMESITE=none, cross-site).
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Authorization', 'Content-Type', CLIENT_HEADER],
+    allowedHeaders: ['Authorization', 'Content-Type', CLIENT_HEADER, 'X-Socket-Id'],
     exposedHeaders: ['Retry-After', 'X-Request-Id', 'Content-Disposition'],
     maxAge: 600
   };
@@ -42,12 +43,21 @@ export function createApiRouter({ loginLimiter = createLoginLimiter() } = {}) {
   router.get('/', function apiIndex(req, res) {
     res.json({ name: 'TaskSync API', version: '1.0.0', docs: '/api-docs' });
   });
-  router.use('/auth', createAuthRouter({ loginLimiter }));
+  // Mounts are recorded so docs/list-routes.js can list every route.
+  router.mounts = [];
+  function mount(prefix, subRouter) {
+    router.mounts.push({ prefix, router: subRouter });
+    if (prefix) router.use(prefix, subRouter);
+    else router.use(subRouter);
+  }
+
+  mount('/auth', createAuthRouter({ loginLimiter }));
   // Public: the invite page shows who invited you before you have an account.
   router.post('/invites/preview', tokenRules, rejectInvalid, invites.preview);
 
   router.use(authenticate);
-  router.use(createWorkspaceRouter());
+  mount('', createWorkspaceRouter());
+  mount('', createBoardRouter());
 
   router.use(notFound);
   return router;
