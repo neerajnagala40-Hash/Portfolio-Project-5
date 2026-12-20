@@ -1,0 +1,135 @@
+# Interview Guide: TaskSync (Portfolio Project 5)
+
+> The code shows **what** exists. This guide records **why**, what was left out, and the trade-offs, so every decision can be explained in an interview.
+> Written **alongside** the code, phase by phase (11 sections from `../Project Interview Guide Checklist for every project.pdf`).
+
+**Progress:** Phase 0 ✅ · Phase 1 ✅ 2026-12-20 · Phases 2–8 ⬜
+
+---
+
+## 1. Overview
+**What it does:** a real-time team task board. Teams work in workspaces with roles (owner / member / viewer), organise boards of lists and cards, and see each other's changes, comments and presence live. A background job emails assignees about overdue cards; "My urgent tasks" ranks a user's cards across every board.
+
+**Who it's for:** small teams; for hiring managers, evidence of full-stack skill: a React client and an own Node API working together, real-time sync, permissions enforced on the server, and a background job.
+
+**Main user flows:** *(filled in during Phases 1–5)*
+
+**Where it sits in the portfolio:** P1 static site → P2 plain JS app → P3 React + Firestore (no own backend) → P4 own backend (EJS + REST) → **P5 joins an own React client to an own API, live, for many users at once.**
+
+## 2. Architecture
+*(Phase 1+.)* Planned: one repo with `server/` (Express REST API in MVC folders + Socket.io + jobs) and `client/` (React + Vite, feature slices). **REST for commands, Socket.io for broadcasting:** the client changes data with an HTTP request; after the database write succeeds, the server broadcasts the new state to the board's room. The server is the single source of truth.
+
+## 3. Database design
+*(Phase 1–3.)* Planned collections: User, Workspace (embedded members with roles), Board, List (position), Card (position, assignees, due date, priority, checklist, labels, attachments → GridFS), Comment, Activity, Invite.
+
+## 4. API reference
+*(Phase 2; Swagger at `/api-docs`.)*
+
+## 5. Technical decisions
+| Decision | Why | Trade-off |
+|---|---|---|
+| Access JWT (15 min) in memory + refresh token in an httpOnly cookie | A script injected into the page (XSS) can't read an httpOnly cookie, and the in-memory token dies with the tab; nothing sits in localStorage | More moving parts: a refresh endpoint, rotation, and the client must retry once on 401 |
+| Refresh tokens are random strings, stored hashed, not JWTs | They must be revocable (logout, theft); a JWT can't be "un-issued" before it expires. SHA-256 (not bcrypt) because 32 random bytes can't be guessed, and it gives a stable lookup key | One database read per refresh (every 15 min per user: cheap) |
+| Rotation + reuse detection by "family" | If an already-used refresh token comes back, a copy exists somewhere: revoke every token from that login | A legitimate double refresh (two tabs at once) loses one; the client handles that by refreshing in one place only |
+| Client calls `/api` on its own origin (Vite proxy / Render rewrite) | The refresh cookie is first-party, so `SameSite=Strict` works and Safari's third-party-cookie blocking doesn't apply | Each API call takes one extra hop through Render's static-site proxy; WebSockets can't use it, so the socket connects directly with the token |
+| Custom `X-TaskSync-Client` header on cookie routes | CSRF defence in depth on the only routes a cookie authenticates; no csurf (not a course tool) | Non-browser clients must send it too (documented in Swagger) |
+| Members embedded in the workspace | Read on every permission check; tens of members at most; one document = one read | A huge workspace (thousands of members) would make the document big; then a separate Membership collection |
+| Role Map (userId → role) per request | O(1) for the caller's role and for "is every assignee a member?" checks later | Built per request (O(members)); a cache would need invalidation on role changes |
+| 404 for non-members, 403 for members without the right | Doesn't reveal that a workspace exists to strangers; members get a clear "viewers can't edit" | Debugging "why 404?" needs the logs |
+| "Keep one owner" inside the update query | `$elemMatch` "another owner exists" makes the check and the write one atomic step; two owners demoting each other at once can't both win | The condition is harder to read than an if statement (commented in code) |
+| Invite token in the URL fragment (`#token=`) | Browsers never send fragments to servers, so tokens don't land in Render's logs or Referer headers | The client must read it with JavaScript (it does anyway) |
+
+## 6. What we didn't use and why
+| Not used | Why |
+|---|---|
+| Socket.io Redis adapter | One server is enough at this scale; it's the scaling path (documented in §9). Redis isn't in the course |
+| Firebase | Building the backend shows more skill (and P3 already used Firestore) |
+| GraphQL | Not practised in the course; REST + sockets cover every need |
+| Drag-and-drop library | Not in the course; move buttons are also keyboard- and screen-reader-friendly |
+| node-cron / scheduler libraries | Not in the course; Node timers plus an idempotent job do the work |
+| Jest / Vitest / React Testing Library | Course rule: Node's own test runner; Redux logic is plain functions |
+
+## 7. DSA in the project
+| Feature | DSA | Why |
+|---|---|---|
+| My urgent tasks | Min-heap / priority queue (overdue, due date, priority) | Top k of n in O(n log k) |
+| Card ordering | Fractional positions + sorting | A move writes one document, not the whole list |
+| Role checks | Hash map (userId → role) | O(1) permission lookup per request |
+| Presence | Map of Maps (board → user → socket count) | Several tabs per person count once |
+
+## 8. Security, testing and deployment
+**Security (Phase 1):** bcrypt cost 12 (4 in tests); dummy-hash compare so unknown emails take as long as wrong passwords; login limiter (5 failures per IP + email, 30 per IP, 15 min, own middleware: express-rate-limit isn't a course tool); JWT pinned to HS256 with issuer and audience; refresh cookie httpOnly, Secure in production, SameSite=Strict, path `/api/auth`; refresh rotation with reuse detection; CSRF header on cookie routes; CORS allow-list = the React site only; every text input checked with `isString()` first (no `{ "$gt": "" }`), `matchedData` only (no mass assignment); ids validated before queries (404 not 500); hand-written security headers with a `default-src 'none'` CSP on the JSON API; secrets redacted from logs; config refuses to start production without its secrets.
+
+**Testing (Phase 1):** 52 tests with `node:test`: 28 unit (config, permission table and role map, tokens and JWT attacks, email templates, attempt limiter) and 24 integration against the local `tasksync-test` database through real HTTP (fetch, no supertest): sign-up, login, lockout, refresh rotation, theft detection, simultaneous refreshes, logout everywhere, CORS, headers, workspaces, invites (email, preview, forwarded link refused, replacement, decline), role checks for every role, the last-owner rule including two owners demoting each other at once.
+
+## 9. Known limitations and scaling
+- One server process: sockets, presence and the job live in memory. Scaling path: Socket.io Redis adapter, a shared presence store, a durable job queue.
+- Render's free plan sleeps after 15 minutes, so the overdue job can't run on a strict schedule; it catches up when the server wakes (documented honestly).
+
+## 10. Challenges and fixes
+| # | Challenge | Cause | Fix |
+|---|---|---|---|
+| 1 | Planning: the brief's background job, attachments and styled-components each clash with the free hosting or the security policy | Render's free plan sleeps (timers stop) and wipes its disk; styled-components injects `<style>` tags at runtime | Proposed a catch-up, idempotent reminder job; attachments in GridFS (P4 pattern); `style-src 'unsafe-inline'` with the reason documented (P3 trade-off). See PROJECT_SPEC B5, B10, B14 |
+| 2 | Planning: the refresh cookie would be a third-party cookie (the React site and the API are different `onrender.com` sites; `onrender.com` is a public suffix), which Safari blocks | Browsers treat cookies on another site's requests as third-party | The client calls `/api` on its own address: Vite's dev proxy locally, a Render static-site rewrite live. The cookie becomes first-party and can be `SameSite=Strict`. The socket connects directly with the token, since rewrites don't carry WebSockets |
+| 3 | Every invite returned 500 "Cannot read properties of null" | Mongoose 9 ignores the old `new: true` option of `findOneAndUpdate`, so an upsert returned the document *before* the write (null for a new invite) | `returnDocument: 'after'` (the MongoDB driver's own option) in every call |
+| 4 | Every workspace route that needed the workspace crashed | The access middleware built `{ workspace, …, [resource]: doc }`; for resource `workspace` the computed key overwrote the loaded workspace with `null` | Put the computed key first so the loaded workspace wins; a test covers each route |
+| 5 | The "two owners demote each other at once" test failed sometimes with 403 instead of 409 | The requests weren't truly simultaneous: the second was checked after the first finished, so its caller was no longer an owner (403 from the middleware, not 409 from the atomic guard) | Both outcomes keep exactly one owner, which is the real rule: the test now asserts one success and one refusal, and that one owner remains |
+
+## 11. Likely interview questions
+Complexity: 1 recall · 2 explain a choice · 3 how it works + trade-off · 4 deeper mechanics / debugging story · 5 design under constraints or scaling.
+
+**Q1. Why REST for changes and Socket.io only for broadcasting, instead of sending everything over the socket?** · *Complexity: 3/5*
+REST gives validation, status codes, Swagger docs and easy testing for every change; the socket only tells other viewers what changed after the database accepted it. If the socket drops, nothing is lost: the client refetches and carries on.
+
+**Q2. How do you stop a viewer from editing if they call the API directly?** · *Complexity: 3/5*
+Every write route goes through permission middleware that looks up the user's role in the workspace (a Map) and checks it against a permission table. The UI hiding buttons is only convenience; the server is the gate.
+
+**Q3. Why fractional positions for ordering?** · *Complexity: 3/5*
+Moving a card between neighbours at positions 1 and 2 gives it 1.5, so only that one card is written. The trade-off is floating-point precision: after many moves into the same gap, the list is renumbered in one bulk write.
+
+**Q4. How will the overdue reminder job work on a server that sleeps?** · *Complexity: 4/5*
+It runs at start-up and on a timer while awake, and each card remembers which due date it was reminded for. Missed runs are simply caught up on the next wake, and nobody is ever emailed twice. A paid plan could add a scheduled Render cron job, but the job itself wouldn't change.
+
+**Q5. Where is the access token stored on the client, and why not localStorage?** · *Complexity: 2/5*
+In memory (the Redux store). Any script running in the page can read localStorage, so one XSS bug would leak every token. In memory, the token disappears when the tab closes; the httpOnly refresh cookie (which JavaScript can't read) gets a new one silently.
+
+**Q6. Why are refresh tokens not JWTs?** · *Complexity: 3/5*
+They must be revocable: logout, "log out everywhere" and theft detection all need the server to say "this one no longer works". A JWT is valid until it expires whatever the server thinks. So refresh tokens are random strings whose SHA-256 hash is stored; revoking is one update.
+
+**Q7. What is refresh-token rotation and reuse detection?** · *Complexity: 4/5*
+Every refresh swaps the token for a new one and marks the old one used. All tokens from one login share a "family". If a used token is presented again, two parties hold copies (the user and a thief), and the server can't tell which is which, so it revokes the whole family and both must log in again. A test steals a cookie and checks exactly that.
+
+**Q8. Two tabs refresh at the same moment with the same cookie. What happens?** · *Complexity: 4/5*
+The token is found and marked used in one atomic `findOneAndUpdate`, so exactly one request wins; the other sees a used token. (That would look like theft, which is why the client funnels refreshes through one shared promise.)
+
+**Q9. How do you prevent CSRF without csurf?** · *Complexity: 3/5*
+Only three routes use a cookie (refresh, logout, logout-all). The cookie is `SameSite=Strict`, and those routes need a custom header that HTML forms can't send and other sites' scripts can't send without a CORS pre-flight, which the allow-list refuses. Every other route uses a Bearer token, which browsers never attach automatically.
+
+**Q10. Why does a non-member get 404 but a viewer gets 403?** · *Complexity: 2/5*
+404 for strangers doesn't confirm the workspace exists (ids could be guessed or leaked). A viewer already knows it exists, so 403 with "viewers can't edit" is more helpful.
+
+**Q11. How do you make sure a workspace always has an owner, even under concurrency?** · *Complexity: 5/5*
+The rule lives in the update's filter: demoting or removing an owner only matches if `members` contains another owner (`$elemMatch`, `user: { $ne: target }`). MongoDB applies filter and update atomically on one document, so two owners demoting each other at once can't both succeed. A check in JavaScript followed by a write would have a gap between them.
+
+**Q12. Why is the role lookup a Map?** · *Complexity: 2/5*
+Hashing: one pass over the members builds userId → role, then every lookup is O(1): the caller's role, and later "is every assignee a member of this workspace?" for each assignee without rescanning the array.
+
+**Q13. Why embed members inside the workspace document?** · *Complexity: 3/5*
+They're read on every request (permissions), are few, and belong to exactly one workspace, so embedding means one read and atomic updates. A multikey index on `members.user` makes "my workspaces" fast. With thousands of members per workspace, a separate collection would be better.
+
+**Q14. How do invites work for someone without an account?** · *Complexity: 3/5*
+The owner invites an address with a role; the server stores a hashed random token for 7 days and emails a link with the token in the URL fragment. The invite page previews it publicly (knowing the token is the permission), the person registers with that address, and accepting adds them to the members atomically (`$ne` guard, so double clicks add them once). A forwarded link is refused for any other address.
+
+**Q15. Why put the invite token after `#` in the link?** · *Complexity: 3/5*
+Browsers don't send the fragment to the server, so the token can't appear in access logs, proxies or the Referer header. The React page reads it and sends it in a POST body.
+
+**Q16. How does the login limiter work, and what are its limits?** · *Complexity: 3/5*
+Two fixed windows in memory: 5 failures per IP + email and 30 per IP, 15 minutes. It needs the right client IP, hence `trust proxy` = 3 on Render (a Project 4 lesson). It lives in one process's memory, so it resets on restart and isn't shared across instances; a shared store would be the scaling path.
+
+**Q17. Why validate with `isString()` before everything else?** · *Complexity: 2/5*
+JSON can carry objects: `{ "email": { "$gt": "" } }` would turn an equality filter into "any email". Refusing non-strings at the edge stops NoSQL injection before a query is built.
+
+**Q18. What does the config module do at start-up?** · *Complexity: 2/5*
+It turns environment variables into one frozen object, gives development and tests safe defaults, refuses tests on anything but a local `-test` database, and in production refuses to start, listing every missing or weak secret, rather than failing later on the first login.
+
+*(More questions are added as each phase is built.)*
